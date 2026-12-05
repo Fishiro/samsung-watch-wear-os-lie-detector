@@ -204,7 +204,7 @@ fun SavedScreen() {
     }
 }
 
-/** M4 · Ambient: không có sóng, chữ xám mảnh, gần như toàn đen. */
+/** M4 · Ambient: hai dải sóng tĩnh màu xám mảnh, chữ xám, gần như toàn đen (không hoạt ảnh). */
 @Composable
 fun AmbientScreen(participant: String?, elapsed: String?) {
     Column(
@@ -214,7 +214,8 @@ fun AmbientScreen(participant: String?, elapsed: String?) {
     ) {
         if (participant != null && elapsed != null) {
             Text("Đang đo · $participant", color = Dim, fontSize = 12.sp)
-            Text(elapsed, color = Dim, fontSize = 34.sp, fontWeight = FontWeight.Light)
+            WaveBands(voiceLevel = 0f, heartBpm = null, animate = false, voiceColor = Dim.copy(alpha = 0.6f), heartColor = Dim.copy(alpha = 0.6f))
+            Text(elapsed, color = Dim, fontSize = 30.sp, fontWeight = FontWeight.Light)
         } else {
             Text("Polygraph", color = Dim, fontSize = 13.sp)
         }

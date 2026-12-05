@@ -60,6 +60,12 @@ QLabel#banner {{ background: {C['surface2']}; border-radius: 10px; padding: 10px
 QLineEdit {{ background: {C['surface2']}; border: 1px solid {C['border']}; border-radius: 10px; padding: 8px 10px; font-size: 15px; }}
 QPushButton, QToolButton {{ background: {C['surface2']}; border: none; border-radius: 10px; padding: 9px 14px; font-weight: 500; }}
 QPushButton:hover, QToolButton:hover {{ background: #2A2A2E; }}
+QPushButton:pressed, QToolButton:pressed {{ background: #3A3A40; padding-top: 10px; padding-bottom: 8px; }}
+QPushButton#primary:hover {{ background: #B3D1F8; }}
+QPushButton#primary:pressed {{ background: #7FAEEA; }}
+QPushButton#danger:hover {{ background: #F6A49D; }}
+QPushButton#danger:pressed {{ background: #E06F65; }}
+QPushButton#seg:pressed {{ background: #2A3A4D; }}
 QPushButton:disabled {{ color: #55555B; }}
 QPushButton#primary {{ background: {C['accent']}; color: {C['on_accent']}; }}
 QPushButton#danger {{ background: {C['danger']}; color: {C['on_danger']}; }}
@@ -68,6 +74,10 @@ QPushButton#seg {{ background: transparent; color: {C['dim']}; padding: 6px 10px
 QPushButton#seg:checked {{ background: {C['accent']}; color: {C['on_accent']}; }}
 QToolButton#key {{ background: {C['surface2']}; border-radius: 14px; padding: 10px; font-size: 14px; font-weight: 600; }}
 QToolButton#key[next="true"] {{ background: {C['accent']}; color: {C['on_accent']}; }}
+QToolButton#key:pressed {{ background: #2A3A4D; }}
+QToolButton#key[next="true"]:pressed {{ background: #7FAEEA; }}
+QToolButton#key[flash="true"] {{ background: #2E4A6B; border: 2px solid {C['accent']}; }}
+QToolButton#key[flash="true"][next="true"] {{ background: #7FAEEA; border: 2px solid #FFFFFF; }}
 QToolButton#key:disabled, QToolButton#key[next="true"]:disabled {{ background: {C['surface2']}; color: #55555B; }}
 QPushButton#primary:disabled {{ background: #1E2A38; color: #5A6675; }}
 QPushButton#danger:disabled {{ background: #2A1A19; color: #6E4A47; }}
@@ -218,6 +228,8 @@ class MainWindow(QMainWindow):
         self.last_flow: str | None = None
         self.series: dict[str, tuple[list[float], list[float]]] = {}
         self.last_update = 0
+        self.last_event_ms = 0
+        self.pending: set[str] = set()  # marker đang chờ đồng hồ xác nhận (chống gửi trùng)
         self._build()
         self.live_timer = QTimer(self, interval=1000, timeout=self.poll_live)
         self.ping_timer = QTimer(self, interval=5000, timeout=self.ping)
@@ -463,6 +475,19 @@ class MainWindow(QMainWindow):
             self.q_index, self.last_flow = 0, None
             self.set_q(1)
             self.log(f"Phiên {d.get('participant_code')} bắt đầu ({sid[:8]})")
+        if recording:
+            self.participant.setText(d.get("participant_code") or "")
+        self.participant.setEnabled(not recording and state != "AWAITING_CONSENT")
+        ev = d.get("last_event") or {}
+        if recording and d.get("start_wall_ms") and ev.get("timestamp_wall_ms", 0) > self.last_event_ms:
+            # Vạch marker lấy từ sự kiện thật của đồng hồ, nên marker gửi từ đâu cũng hiện.
+            self.last_event_ms = ev["timestamp_wall_ms"]
+            et = ev.get("event_type")
+            if et not in ("BASELINE_START", "SYSTEM"):
+                t = (ev["timestamp_wall_ms"] - d["start_wall_ms"]) / 1000
+                color = C["accent"] if et in ("QUESTION_START", "BASELINE_END") else C["warn"] if et == "MOVEMENT" else C["text"]
+                for p in self.plots.values():
+                    p.addItem(pg.InfiniteLine(t, angle=90, pen=pg.mkPen(color, width=1.2)))
         if recording and d.get("start_wall_ms"):
             el = (d["updated_wall_ms"] - d["start_wall_ms"]) / 1000
             self.session_lbl.setText(f"{d.get('participant_code')} · {int(el // 60):02d}:{int(el % 60):02d} · {STATE_LABEL.get(state, state)}")
@@ -481,7 +506,8 @@ class MainWindow(QMainWindow):
     def _append(self, t: float, sensors: dict[str, Any]) -> None:
         def last(k: str) -> list[float]:
             return [v for v in (sensors.get(k, {}).get("last") or []) if v is not None]
-        vals = {"hr": last("HEART_RATE")[:1], "eda": last("EDA")[:1], "ibi": last("IBI")[:1]}
+        # Bỏ giá trị chưa hợp lệ (0 bpm lúc cảm biến chưa bắt được nhịp) để trục không bị kéo giãn.
+        vals = {"hr": [v for v in last("HEART_RATE")[:1] if v > 20], "eda": last("EDA")[:1], "ibi": [v for v in last("IBI")[:1] if v > 200]}
         acc = last("ACCELEROMETER")
         if len(acc) == 3:
             vals["move"] = [math.sqrt(sum(a * a for a in acc))]
@@ -527,9 +553,37 @@ class MainWindow(QMainWindow):
         for c, b in self.seg_btns.items():
             b.setChecked(c == code)
 
+    def _set_prop(self, w: QWidget, name: str, value: str) -> None:
+        w.setProperty(name, value)
+        w.style().unpolish(w)
+        w.style().polish(w)
+
+    def _flash(self, etype: str, text: str | None = None) -> None:
+        """Phản hồi trên phím marker (cả khi bấm bằng phím tắt).
+
+        text None: đang gửi, phím sáng và hiện "…" cho tới khi có kết quả.
+        text "✓"/"✗": kết quả từ đồng hồ, giữ 0,7 giây rồi trở lại bình thường.
+        """
+        b = self.key_btns[etype]
+        label, _, key, _, _ = next(m for m in MARKERS if m[1] == etype)
+        self._set_prop(b, "flash", "true")
+        b.setText(f"{label} {text or '…'}\n{key}")
+        if text is None:
+            return
+
+        def reset() -> None:
+            if etype in self.pending:
+                return
+            self._set_prop(b, "flash", "false")
+            b.setText(f"{label}\n{key}")
+        QTimer.singleShot(700, reset)
+
     def _refresh_next(self) -> None:
         nxt = FLOW_NEXT.get(self.last_flow, "QUESTION_START")
         for etype, b in self.key_btns.items():
+            ic = next(m[3] for m in MARKERS if m[1] == etype)
+            # Ô sáng nền xanh: icon đổi sang màu tối để không bị chìm.
+            b.setIcon(icon(ic, C["on_accent"] if etype == nxt else C["accent"]))
             b.setProperty("next", "true" if etype == nxt else "false")
             b.style().unpolish(b)
             b.style().polish(b)
@@ -543,26 +597,33 @@ class MainWindow(QMainWindow):
     def mark(self, etype: str) -> None:
         if not self.link:
             return
+        if etype in self.pending:
+            return  # đang chờ xác nhận lần bấm trước
         label, _, _, _, with_cat = next(m for m in MARKERS if m[1] == etype)
         qid = f"Q{self.q_index:02d}"
         cat = self.category if with_cat else None
+        self.pending.add(etype)
+        self._flash(etype)
 
         def done(ack: Any) -> None:
+            self.pending.discard(etype)
             if not ack.ok:
+                self._flash(etype, "✗")
                 self.log(f"{label} ✗ {ack.data}")
                 return
             self.log(f"{label} · {qid}" + (f" · {cat}" if cat else "") + " ✓")
-            if self.last_live and ack.wall_ms and self.last_live.get("start_wall_ms"):
-                t = (ack.wall_ms - self.last_live["start_wall_ms"]) / 1000
-                color = C["accent"] if etype == "QUESTION_START" else C["warn"] if etype == "MOVEMENT" else C["text"]
-                for p in self.plots.values():
-                    p.addItem(pg.InfiniteLine(t, angle=90, pen=pg.mkPen(color, width=1.2)))
+            self._flash(etype, "✓")
+
             if etype in FLOW_NEXT.values():
                 self.last_flow = etype
                 if etype == "ANSWER_END":
                     self.set_q(self.q_index + 1)
                 self._refresh_next()
-        self.run_bg(lambda: self.link.mark(etype, qid, cat), done)
+        def fail(e: str) -> None:
+            self.pending.discard(etype)
+            self._flash(etype, "✗")
+            self.log(f"{label} ✗ {e}")
+        self.run_bg(lambda: self.link.mark(etype, qid, cat), done, fail)
 
     # ---------- menu ----------
     def _text_dialog(self, title: str, rows: list[tuple[str, str]]) -> None:

@@ -1,5 +1,7 @@
 package dev.wearpolygraph.watch.ui
 
+import android.app.Activity
+import android.view.WindowManager
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -66,6 +68,13 @@ fun WatchNav(graph: AppGraph, missingPermissions: List<String>, ambient: Boolean
     DisposableEffect(measuringVisible) {
         if (measuringVisible && SensorPermissions.hasMicrophone(context)) graph.voice.start()
         onDispose { graph.voice.stop() }
+    }
+
+    // Giữ màn hình sáng suốt lúc đang đo để hai dải sóng luôn hiện (nền đen AMOLED nên tốn ít pin).
+    val activity = context as? Activity
+    DisposableEffect(active, activity) {
+        if (active) activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
     val elapsed = session?.let { formatDuration(now - it.metadata.startWallMs) }
