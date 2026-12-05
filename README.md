@@ -60,3 +60,16 @@ dữ liệu giả (`backend=fake`, tên APK `watch-app-fake-debug.apk`).
 - [docs/data-dictionary.md](docs/data-dictionary.md): định dạng dữ liệu
 - [docs/ethics-privacy.md](docs/ethics-privacy.md): đồng ý, ẩn danh, lưu trữ
 - [analysis/README.md](analysis/README.md): pipeline phân tích
+
+## Giấy phép
+
+Mã nguồn dự án dùng giấy phép **[PolyForm Noncommercial 1.0.0](LICENSE)**:
+
+- Được dùng, sửa và chia sẻ cho mục đích **phi thương mại** (nghiên cứu, học tập, cá nhân).
+- **Không** được dùng cho mục đích thương mại hay kinh doanh.
+- Khi chia sẻ bất kỳ phần nào phải kèm điều khoản giấy phép và các dòng `Required Notice:`
+  trong [NOTICE](NOTICE) (ghi công tác giả).
+
+Muốn dùng thương mại, hãy liên hệ tác giả để có giấy phép riêng.
+Thành phần bên thứ ba (Samsung Health Sensor SDK, font, icon, âm thanh, thư viện) giữ giấy phép
+riêng của chúng và không thuộc phạm vi giấy phép trên.
