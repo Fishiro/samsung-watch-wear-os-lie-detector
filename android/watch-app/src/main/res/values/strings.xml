@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Polygraph Recorder</string>
+    <string name="notif_channel">Ghi phiên</string>
+    <string name="notif_recording">Đang ghi phiên %1$s</string>
+    <string name="notif_text">Chạm để mở. Dữ liệu chỉ lưu trên đồng hồ.</string>
+</resources>

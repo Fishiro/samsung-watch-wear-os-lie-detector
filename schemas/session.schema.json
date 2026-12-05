@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fishiro/watch8-lie-detector/schemas/session.schema.json",
+  "title": "Metadata của một phiên ghi",
+  "description": "Nội dung file session.json. Xem docs/data-dictionary.md.",
+  "type": "object",
+  "required": [
+    "schema_version", "session_id", "participant_code", "protocol_version", "consent",
+    "app_version", "device", "start_time", "start_wall_ms", "start_elapsed_ns",
+    "end_time", "end_wall_ms", "end_elapsed_ns", "sensors_requested", "sensors_available",
+    "environment", "confounders", "end_reason"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "session_id": { "type": "string", "minLength": 1 },
+    "participant_code": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
+    "protocol_version": { "type": "string" },
+    "consent": { "const": true, "description": "Phiên chỉ được bắt đầu khi có đồng ý tự nguyện." },
+    "app_version": { "type": "string" },
+    "device": {
+      "type": "object",
+      "required": ["model", "manufacturer", "os_version", "build_fingerprint", "sdk_version", "sensor_backend"],
+      "additionalProperties": false,
+      "properties": {
+        "model": { "type": "string" },
+        "manufacturer": { "type": "string" },
+        "os_version": { "type": "string" },
+        "build_fingerprint": { "type": "string" },
+        "sdk_version": { "type": ["string", "null"] },
+        "sensor_backend": { "enum": ["samsung", "fake"] }
+      }
+    },
+    "start_time": { "type": "string", "format": "date-time" },
+    "start_wall_ms": { "type": "integer", "minimum": 0 },
+    "start_elapsed_ns": { "type": "integer", "minimum": 0 },
+    "end_time": { "type": ["string", "null"], "format": "date-time" },
+    "end_wall_ms": { "type": ["integer", "null"], "minimum": 0 },
+    "end_elapsed_ns": { "type": ["integer", "null"], "minimum": 0 },
+    "sensors_requested": { "type": "array", "items": { "$ref": "#/$defs/sensor_type" }, "uniqueItems": true },
+    "sensors_available": { "type": "array", "items": { "$ref": "#/$defs/sensor_type" }, "uniqueItems": true },
+    "environment": {
+      "type": "object",
+      "required": ["room_temperature_c", "posture", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "room_temperature_c": { "type": ["number", "null"] },
+        "posture": { "type": ["string", "null"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "confounders": {
+      "type": "object",
+      "required": ["caffeine", "nicotine", "recent_exercise", "medication", "poor_sleep", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "caffeine": { "type": ["boolean", "null"] },
+        "nicotine": { "type": ["boolean", "null"] },
+        "recent_exercise": { "type": ["boolean", "null"] },
+        "medication": { "type": ["boolean", "null"] },
+        "poor_sleep": { "type": ["boolean", "null"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "end_reason": { "type": ["string", "null"] }
+  },
+  "$defs": {
+    "sensor_type": {
+      "enum": ["EDA", "HEART_RATE", "IBI", "PPG", "ACCELEROMETER", "SKIN_TEMPERATURE"]
+    }
+  }
+}

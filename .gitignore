@@ -1,16 +1,8 @@
-# Compiled class file
+# ---- Java / Kotlin ----
 *.class
-
-# Log file
 *.log
-
-# BlueJ files
 *.ctxt
-
-# Mobile Tools for Java (J2ME)
 .mtj.tmp/
-
-# Package Files #
 *.jar
 *.war
 *.nar
@@ -18,10 +10,48 @@
 *.zip
 *.tar.gz
 *.rar
-
-# virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
-
-# Kotlin Gradle plugin data, see https://kotlinlang.org/docs/whatsnew20.html#new-directory-for-kotlin-data-in-gradle-projects
 .kotlin/
+
+# Ngoại lệ: Gradle wrapper jar phải được commit
+!android/gradle/wrapper/gradle-wrapper.jar
+
+# ---- Android / Gradle ----
+.gradle/
+build/
+local.properties
+captures/
+*.apk
+*.aab
+*.keystore
+*.jks
+.idea/
+*.iml
+.cxx/
+.externalNativeBuild/
+
+# Samsung Health Sensor SDK: license không cho phép phân phối lại -> KHÔNG commit
+android/watch-app/libs/*.aar
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+
+# ---- Dữ liệu nghiên cứu (dữ liệu sinh lý là dữ liệu nhạy cảm) ----
+datasets/raw/*
+datasets/processed/*
+datasets/labels/*
+!datasets/*/.gitkeep
+sessions/
+reports_out/
+
+# ---- Hệ điều hành ----
+.DS_Store
+Thumbs.db

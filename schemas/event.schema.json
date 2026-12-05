@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fishiro/watch8-lie-detector/schemas/event.schema.json",
+  "title": "Một event marker",
+  "description": "Mỗi dòng của events.jsonl. Xem docs/data-dictionary.md.",
+  "type": "object",
+  "required": [
+    "event_id", "session_id", "event_type", "timestamp_wall_ms", "timestamp_elapsed_ns",
+    "source", "question_id", "question_category", "answer_ground_truth", "operator_note",
+    "system_code", "detail"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "event_id": { "type": "string", "minLength": 1 },
+    "session_id": { "type": "string", "minLength": 1 },
+    "event_type": {
+      "enum": [
+        "QUESTION_START", "ANSWER_START", "ANSWER_END", "FOLLOW_UP", "DISTRACTION",
+        "MOVEMENT", "SENSOR_ADJUSTMENT", "NOTE", "BASELINE_START", "BASELINE_END", "SYSTEM"
+      ]
+    },
+    "timestamp_wall_ms": { "type": "integer", "minimum": 0 },
+    "timestamp_elapsed_ns": { "type": "integer", "minimum": 0 },
+    "source": { "enum": ["WATCH", "PHONE", "SYSTEM"] },
+    "question_id": { "type": ["string", "null"] },
+    "question_category": {
+      "enum": ["NEUTRAL", "COMPARISON", "RELEVANT", "KNOWN_TRUTH", "KNOWN_FALSE", null]
+    },
+    "answer_ground_truth": { "type": ["boolean", "null"] },
+    "operator_note": { "type": "string" },
+    "system_code": { "type": ["string", "null"] },
+    "detail": { "type": ["object", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "event_type": { "const": "SYSTEM" } } },
+      "then": { "properties": { "system_code": { "type": "string" }, "source": { "const": "SYSTEM" } } }
+    }
+  ]
+}

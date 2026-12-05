@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/fishiro/watch8-lie-detector/schemas/sample.schema.json",
+  "title": "Một mẫu cảm biến",
+  "description": "Một dòng của samples_<sensor>.csv, sau khi đọc thành object và thêm trường sensor_type (suy ra từ tên file). Ô rỗng trong CSV tương ứng null. Xem docs/data-dictionary.md.",
+  "type": "object",
+  "required": ["sensor_type", "timestamp_wall_ms", "timestamp_elapsed_ns", "sensor_timestamp_ms", "quality_flag", "raw_status"],
+  "properties": {
+    "sensor_type": { "enum": ["EDA", "HEART_RATE", "IBI", "PPG", "ACCELEROMETER", "SKIN_TEMPERATURE"] },
+    "timestamp_wall_ms": { "type": "integer", "minimum": 0 },
+    "timestamp_elapsed_ns": { "type": "integer", "minimum": 0 },
+    "sensor_timestamp_ms": { "type": ["integer", "null"], "minimum": 0 },
+    "quality_flag": { "enum": ["VALID", "LOW_QUALITY", "NO_CONTACT", "MOTION", "INVALID", "UNKNOWN"] },
+    "raw_status": { "type": ["integer", "null"] }
+  },
+  "x-columns": {
+    "common": ["timestamp_wall_ms", "timestamp_elapsed_ns", "sensor_timestamp_ms", "quality_flag", "raw_status"],
+    "EDA": ["skin_conductance"],
+    "HEART_RATE": ["heart_rate_bpm"],
+    "IBI": ["ibi_ms", "ibi_status"],
+    "PPG": ["ppg_green", "ppg_ir", "ppg_red"],
+    "ACCELEROMETER": ["acc_x", "acc_y", "acc_z"],
+    "SKIN_TEMPERATURE": ["object_temperature_c", "ambient_temperature_c"]
+  },
+  "x-files": {
+    "EDA": "samples_eda.csv",
+    "HEART_RATE": "samples_heart_rate.csv",
+    "IBI": "samples_ibi.csv",
+    "PPG": "samples_ppg.csv",
+    "ACCELEROMETER": "samples_accelerometer.csv",
+    "SKIN_TEMPERATURE": "samples_skin_temperature.csv"
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "sensor_type": { "const": "EDA" } } },
+      "then": {
+        "required": ["skin_conductance"],
+        "properties": { "skin_conductance": { "type": ["number", "null"] } },
+        "additionalProperties": false,
+        "$comment": "additionalProperties trong nhánh then chỉ thấy properties khai báo ở đây, nên liệt kê lại các cột chung",
+        "patternProperties": { "^(sensor_type|timestamp_wall_ms|timestamp_elapsed_ns|sensor_timestamp_ms|quality_flag|raw_status)$": true }
+      }
+    },
+    {
+      "if": { "properties": { "sensor_type": { "const": "HEART_RATE" } } },
+      "then": {
+        "required": ["heart_rate_bpm"],
+        "properties": { "heart_rate_bpm": { "type": ["number", "null"], "minimum": 0 } },
+        "additionalProperties": false,
+        "patternProperties": { "^(sensor_type|timestamp_wall_ms|timestamp_elapsed_ns|sensor_timestamp_ms|quality_flag|raw_status)$": true }
+      }
+    },
+    {
+      "if": { "properties": { "sensor_type": { "const": "IBI" } } },
+      "then": {
+        "required": ["ibi_ms", "ibi_status"],
+        "properties": {
+          "ibi_ms": { "type": ["number", "null"], "minimum": 0 },
+          "ibi_status": { "type": ["integer", "null"] }
+        },
+        "additionalProperties": false,
+        "patternProperties": { "^(sensor_type|timestamp_wall_ms|timestamp_elapsed_ns|sensor_timestamp_ms|quality_flag|raw_status)$": true }
+      }
+    },
+    {
+      "if": { "properties": { "sensor_type": { "const": "PPG" } } },
+      "then": {
+        "required": ["ppg_green", "ppg_ir", "ppg_red"],
+        "properties": {
+          "ppg_green": { "type": ["number", "null"] },
+          "ppg_ir": { "type": ["number", "null"] },
+          "ppg_red": { "type": ["number", "null"] }
+        },
+        "additionalProperties": false,
+        "patternProperties": { "^(sensor_type|timestamp_wall_ms|timestamp_elapsed_ns|sensor_timestamp_ms|quality_flag|raw_status)$": true }
+      }
+    },
+    {
+      "if": { "properties": { "sensor_type": { "const": "ACCELEROMETER" } } },
+      "then": {
+        "required": ["acc_x", "acc_y", "acc_z"],
+        "properties": {
+          "acc_x": { "type": ["number", "null"] },
+          "acc_y": { "type": ["number", "null"] },
+          "acc_z": { "type": ["number", "null"] }
+        },
+        "additionalProperties": false,
+        "patternProperties": { "^(sensor_type|timestamp_wall_ms|timestamp_elapsed_ns|sensor_timestamp_ms|quality_flag|raw_status)$": true }
+      }
+    },
+    {
+      "if": { "properties": { "sensor_type": { "const": "SKIN_TEMPERATURE" } } },
+      "then": {
+        "required": ["object_temperature_c", "ambient_temperature_c"],
+        "properties": {
+          "object_temperature_c": { "type": ["number", "null"] },
+          "ambient_temperature_c": { "type": ["number", "null"] }
+        },
+        "additionalProperties": false,
+        "patternProperties": { "^(sensor_type|timestamp_wall_ms|timestamp_elapsed_ns|sensor_timestamp_ms|quality_flag|raw_status)$": true }
+      }
+    }
+  ]
+}
