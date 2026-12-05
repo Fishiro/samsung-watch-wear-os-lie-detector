@@ -41,18 +41,23 @@ Kế hoạch gốc: `docs/plan.md`.
 - Quyền trên API 36: `READ_ADDITIONAL_HEALTH_DATA` (EDA, PPG), `health.READ_HEART_RATE`,
   `health.READ_SKIN_TEMPERATURE`, `ACTIVITY_RECOGNITION`.
 
-## Trạng thái (cập nhật 2026-12-05)
-- M0 (Diagnostics) và M1 (Recorder) đã chạy trên đồng hồ thật (2026-12-05). Đồng hồ chạy
-  Android 17 / API 37. Đã xong checklist A, B, C, E; còn D, F và chế độ tiết kiệm pin.
-  Kết quả ở `docs/device-validation-checklist.md`.
+## Trạng thái (cập nhật 2026-12-06 · v0.2.0)
+- Kiến trúc: **đồng hồ là máy đo, app desktop điều khiển** qua ADB TLS (`docs/desktop-control.md`).
+  Đồng hồ không tự bắt đầu; lệnh start hiện màn đồng ý toàn màn hình, chỉ ghi sau khi người tham gia nhấn.
+- App desktop: `analysis/src/polygraph_analysis/desktop/` (PySide6 + pyqtgraph), chạy
+  `python -m polygraph_analysis desktop`, đóng gói `Polygraph.exe` bằng PyInstaller 6.21 (lệnh ở README).
+  Python máy cá nhân là 3.14 (PySide6 6.11.3, pyqtgraph 0.13.7).
+- Đã chạy thật hai đầu với SM-L500 (Android 17 / API 37): đồng ý, đo, marker, dừng, lấy về SHA-256.
 - Trên thiết bị này PPG xung đột với HR, nên app bỏ PPG khi có HR (`docs/samsung-sdk.md` §6.1).
 - AAR lấy từ `C:\Users\Peanu\Downloads\samsung-health-sensor-sdk-v1.4.1.zip`, giải nén vào `watch-app/libs/`.
-- Đồng hồ kết nối ADB qua Wi-Fi từ máy cá nhân (`192.168.1.136:<port>`, đổi port theo mỗi lần pair).
-- CI GitHub Actions (`.github/workflows/ci.yml`) chưa chạy được vì tài khoản bị khóa billing.
-  Code và workflow không có lỗi.
+- Đồng hồ kết nối ADB qua Wi-Fi (`192.168.1.136:<port>`, port đổi theo mỗi lần bật Gỡ lỗi không dây).
+- Thiết kế UX/UI: Figma `JAl5KmyaPZ2R5LQWiuJX6e` (gói Starter, tối đa 3 trang).
+- Icon APK và EXE sinh chung từ `tools/make_icons.py`. Giấy phép PolyForm Noncommercial; bên thứ ba ở `CREDITS.md`.
+- CI GitHub Actions chưa chạy được vì tài khoản bị khóa billing.
 - Branch làm việc: `ccr-7504451c-393zhh` (chưa merge vào `main`).
 
 ## Việc tiếp theo
-1. Hoàn tất checklist D (tháo đồng hồ, vẫy tay), F (force-stop giữa phiên) và tiết kiệm pin.
-2. Làm lại UI đồng hồ thành lưới nút bento to, icon solid, màu tối giản (thay danh sách chữ phải lướt).
-3. M2: đồng bộ phone-app qua Wear Data Layer, nhập yếu tố gây nhiễu, dashboard.
+1. Checklist D (tháo đồng hồ, vẫy tay) và thử chế độ tiết kiệm pin với màn hình luôn sáng khi đo.
+2. Desktop: đánh giá ngưỡng âm báo trên dữ liệu thật; nhập yếu tố gây nhiễu; kịch bản câu hỏi.
+3. Kiểm tra EXE trên máy khác (cần `adb` trong PATH hoặc đóng gói kèm platform-tools).
+4. M2: phone-app (nếu vẫn cần).

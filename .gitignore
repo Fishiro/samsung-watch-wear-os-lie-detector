@@ -55,3 +55,7 @@ reports_out/
 # ---- Hệ điều hành ----
 .DS_Store
 Thumbs.db
+
+# Bản đóng gói app desktop (PyInstaller)
+analysis/dist-desktop/
+analysis/build-desktop/
