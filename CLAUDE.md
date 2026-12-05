@@ -42,15 +42,17 @@ Kế hoạch gốc: `docs/plan.md`.
   `health.READ_SKIN_TEMPERATURE`, `ACTIVITY_RECOGNITION`.
 
 ## Trạng thái (cập nhật 2026-12-05)
-- M0 (Diagnostics) và M1 (Recorder) đã code xong và build được với SDK thật.
-  **Chưa chạy trên đồng hồ thật.** Bước tiếp theo: làm theo `docs/device-validation-checklist.md`.
+- M0 (Diagnostics) và M1 (Recorder) đã chạy trên đồng hồ thật (2026-12-05). Đồng hồ chạy
+  Android 17 / API 37. Đã xong checklist A, B, C, E; còn D, F và chế độ tiết kiệm pin.
+  Kết quả ở `docs/device-validation-checklist.md`.
+- Trên thiết bị này PPG xung đột với HR, nên app bỏ PPG khi có HR (`docs/samsung-sdk.md` §6.1).
+- AAR lấy từ `C:\Users\Peanu\Downloads\samsung-health-sensor-sdk-v1.4.1.zip`, giải nén vào `watch-app/libs/`.
 - Đồng hồ kết nối ADB qua Wi-Fi từ máy cá nhân (`192.168.1.136:<port>`, đổi port theo mỗi lần pair).
 - CI GitHub Actions (`.github/workflows/ci.yml`) chưa chạy được vì tài khoản bị khóa billing.
   Code và workflow không có lỗi.
 - Branch làm việc: `ccr-7504451c-393zhh` (chưa merge vào `main`).
 
 ## Việc tiếp theo
-1. Cài APK lên đồng hồ, chạy Diagnostics, chạy một phiên 5–20 phút có tắt màn hình.
-2. Lấy `polygraph-data.tar` và `watch-log.txt`, kiểm tra tần số thật, độ trễ batch, mã STATUS, lỗi.
-3. Sửa code theo kết quả, rồi ghi kết quả vào bảng trong checklist.
-4. M2: đồng bộ phone-app qua Wear Data Layer, nhập yếu tố gây nhiễu, dashboard.
+1. Hoàn tất checklist D (tháo đồng hồ, vẫy tay), F (force-stop giữa phiên) và tiết kiệm pin.
+2. Làm lại UI đồng hồ thành lưới nút bento to, icon solid, màu tối giản (thay danh sách chữ phải lướt).
+3. M2: đồng bộ phone-app qua Wear Data Layer, nhập yếu tố gây nhiễu, dashboard.

@@ -122,6 +122,28 @@ Mã gốc luôn được lưu ở cột `raw_status`, nên có thể ánh xạ l
 mỗi 10 phút). Recorder gọi `flush()` mỗi 60 s và khi dừng phiên, đồng thời lưu cả
 timestamp SDK lẫn thời điểm nhận.
 
+### 6.1. Xung đột PPG ↔ HR (đo trên thiết bị thật, 2026-12-05)
+
+Thiết bị: SM-L500, Android 17 (API 37), build `L500XXU2BZJ7`, Health Sensor Service
+(app) 1.8.00.07, capability version `1.4.01.00`. Đồng hồ đeo trên tay, ngồi yên.
+
+| Tracker bật cùng lúc | `HEART_RATE_STATUS` | PPG status (g / ir / r) |
+|---|---|---|
+| HR + PPG(GREEN, IR, RED) | 0 khoảng 26 s, sau đó −10 liên tục; hr = 0; IBI status −1 | −1 / 0 / 0, giá trị green ≈ 0 |
+| HR + PPG(GREEN) | như trên | −1 / −1 / −1 |
+| HR + PPG(IR, RED) | như trên | −1 / 0 / 0 |
+| **HR, không có PPG** | 0 khoảng 10 s, sau đó **1**; hr ≈ 77; IBI status 0 | — |
+| PPG(GREEN, IR, RED), không có HR | — | −1 / 0 / 0 |
+
+Kết luận:
+- Bật `PPG_CONTINUOUS` với **bất kỳ** kênh nào cũng làm HR/IBI hỏng. HR/IBI là tín hiệu chính,
+  nên `SamsungSensorSource.start()` bỏ PPG khi có HR và ghi event `SENSOR_ERROR`
+  với mã `PPG_SKIPPED_HR_CONFLICT`.
+- Kênh green luôn là −1, kể cả khi app không bật HR. Có thể do Samsung Health đang dùng đèn
+  xanh để đo nhịp tim nền. Chưa thử khi tắt đo HR liên tục trong Samsung Health.
+- SDK vẫn trả `GREEN_STATUS = −1` cho kênh không được xin. `raw_status` của PPG là status
+  xấu nhất trong ba kênh, nên PPG chạy một mình sẽ bị đánh dấu INVALID dù IR/RED vẫn tốt.
+
 **Cần kiểm chứng trên thiết bị** ([checklist](device-validation-checklist.md)): tần số thực
 tế, hành vi khi tắt màn hình, công thức đổi gia tốc raw sang m/s² (tài liệu Samsung có
 nhắc `9.81 / (16383.75 / 4.0) * value`, chưa xác nhận) và thời lượng pin.

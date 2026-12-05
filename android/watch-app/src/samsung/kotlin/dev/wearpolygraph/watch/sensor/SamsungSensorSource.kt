@@ -100,7 +100,16 @@ class SamsungSensorSource(
         stop()
         val started = mutableSetOf<SensorType>()
         // IBI không có tracker riêng — đi kèm HEART_RATE.
-        val wanted = types.filter { it != SensorType.IBI && it in connected.available }
+        var wanted = types.filter { it != SensorType.IBI && it in connected.available }
+        // Đo trên SM-L500 (fw L500XXU2BZJ7, service 1.4.01.00): bật PPG_CONTINUOUS với bất kỳ
+        // kênh nào thì HR luôn trả -10 (hr=0, IBI status -1). HR/IBI là tín hiệu chính nên bỏ PPG.
+        if (SensorType.HEART_RATE in wanted && SensorType.PPG in wanted) {
+            wanted = wanted - SensorType.PPG
+            listener.onSensorError(
+                SensorType.PPG, "PPG_SKIPPED_HR_CONFLICT",
+                "Bỏ PPG vì chạy cùng nhịp tim làm HR/IBI không hợp lệ trên thiết bị này",
+            )
+        }
         for (type in wanted) {
             val sdkType = TYPE_MAP.getValue(type)
             val tracker = runCatching {

@@ -58,3 +58,19 @@ def test_header_sai_bi_bao_loi(tmp_path, synthetic_dir):
     lines[0] = lines[0].replace("heart_rate_bpm", "hr")
     p.write_text("\n".join(lines) + "\n")
     assert any("header" in x for x in validate_session(bad))
+
+
+def test_ibi_ca_lo_chung_timestamp_duoc_trai_theo_tong_ibi():
+    import pandas as pd
+
+    from polygraph_analysis.ingestion import spread_ibi_batches
+
+    # 1 nhịp thường, rồi một lô 4 nhịp chung timestamp (màn hình tắt).
+    df = pd.DataFrame({
+        "sensor_timestamp_ms": [1000, 2000, 2000, 2000, 2000],
+        "ibi_ms": [800.0, 700.0, 900.0, -1.0, 1000.0],
+        "t": [1.0, 2.0, 2.0, 2.0, 2.0],
+    })
+    out = spread_ibi_batches(df)
+    assert out["t"].tolist() == pytest.approx([1.0, 2.0, 2.7, 3.6, 3.6])
+    assert out["t_reconstructed"].tolist() == [False, True, True, True, True]

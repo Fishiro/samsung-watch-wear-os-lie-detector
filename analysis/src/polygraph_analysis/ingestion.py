@@ -63,6 +63,34 @@ def _read_csv(path: Path) -> pd.DataFrame:
     return df
 
 
+IBI_BATCH_MIN = 3
+
+
+def spread_ibi_batches(df: pd.DataFrame) -> pd.DataFrame:
+    """Dựng lại thời điểm từng nhịp khi SDK gom IBI của cả lô vào một data point.
+
+    Khi màn hình tắt, SDK trả cả lô IBI (hàng chục đến hàng trăm nhịp) trong data point đầu
+    tiên, nên mọi dòng có chung `sensor_timestamp_ms`. Đo trên SM-L500: tổng IBI của lô khớp
+    khoảng trống đến lô kế tiếp, nên nhịp i được đặt tại mốc lô + tổng các IBI đứng trước nó.
+    Nhóm nhỏ hơn `IBI_BATCH_MIN` dòng (chế độ thường, 1–2 nhịp/giây) giữ nguyên.
+    Cột `t_reconstructed` đánh dấu dòng đã dựng lại; dữ liệu thô không bị sửa.
+    """
+    df = df.copy()
+    df["t_reconstructed"] = False
+    if df.empty or "ibi_ms" not in df:
+        return df
+    key = df["sensor_timestamp_ms"]
+    sizes = key.map(key.value_counts())
+    batched = key.notna() & (sizes >= IBI_BATCH_MIN)
+    if not batched.any():
+        return df
+    ibi_s = df["ibi_ms"].where(df["ibi_ms"] > 0, 0.0).fillna(0.0) / 1000.0
+    offset = ibi_s[batched].groupby(key[batched]).cumsum() - ibi_s[batched]
+    df.loc[batched, "t"] = df.loc[batched, "t"] + offset
+    df.loc[batched, "t_reconstructed"] = True
+    return df
+
+
 def load_session(path: str | Path, validate: bool = False) -> Session:
     """Đọc phiên. Với `validate=True`, ném ValueError nếu dữ liệu không khớp schema."""
     path = Path(path)
@@ -91,6 +119,8 @@ def load_session(path: str | Path, validate: bool = False) -> Session:
         df = _read_csv(f)
         ts = df["sensor_timestamp_ms"].astype("Float64").fillna(df["timestamp_wall_ms"].astype("Float64"))
         df["t"] = ((ts - start) / 1000.0).astype(float)
+        if sensor == "IBI":
+            df = spread_ibi_batches(df)
         df = df.sort_values("t", kind="stable").reset_index(drop=True)
         samples[sensor] = df
     return Session(path=path, metadata=metadata, events=events, samples=samples)

@@ -48,4 +48,25 @@ Ghi kết quả vào bảng cuối trang (hoặc copy ra file riêng trong `data
 
 | Ngày | Model / firmware | Service version | EDA Hz | HR Hz | PPG Hz | ACC Hz | Màn hình tắt OK? | Pin %/20 phút | Ghi chú |
 |---|---|---|---|---|---|---|---|---|---|
-| | | | | | | | | | |
+| 2026-12-05 | SM-L500, Android 17 (API 37), L500XXU2BZJ7 | 1.4.01.00 (app 1.8.00.07) | 0.99 | 1.00 | 25 (chỉ khi không bật HR) | 24.8 | Có | 86→84 % / 11 phút | Xem ghi chú bên dưới |
+
+### Ghi chú lần chạy 2026-12-05 (Claude điều khiển qua ADB)
+
+- **A**: đủ quyền, kết nối được, hỗ trợ đủ 6 loại, không gặp `SDK_POLICY_ERROR`.
+- **B** (Diagnostics, màn hình bật): EDA 0.99 Hz, HR 1.0 Hz, IBI khoảng 1.3–1.5 Hz, gia tốc 24.9 Hz,
+  PPG 24.9 Hz. Độ trễ khi màn hình bật: EDA/HR 15–40 ms, gia tốc/PPG 70–110 ms (lô 200 mẫu).
+  Nhiệt độ da về theo lô khoảng 60 s (mẫu đầu sau khoảng 60–120 s).
+- **Lỗi đã sửa**: bật PPG cùng HR làm HR luôn bằng 0 (status −10). Nay app bỏ PPG khi có HR,
+  xem [samsung-sdk.md §6.1](samsung-sdk.md).
+- **C** (phiên 11 phút, màn hình tự tắt, Samsung Health vẫn chạy): dữ liệu liên tục.
+  EDA/HR/gia tốc không có khoảng trống lớn hơn 3.3 s. Khi màn hình tắt, lô đến chậm tối đa
+  khoảng 150 s (trung vị khoảng 20 s). App bị đẩy về mặt đồng hồ nhiều lần nhưng service vẫn ghi.
+  Chưa thử chế độ tiết kiệm pin.
+- **Lỗi đã sửa ở pipeline Python**: khi màn hình tắt, SDK gom toàn bộ IBI của lô (tới 228 nhịp)
+  vào một data point có chung timestamp. `ingestion.spread_ibi_batches` dựng lại thời điểm
+  từng nhịp. Sau khi sửa, khoảng trống IBI dài nhất là 3.25 s.
+- HR có `-10` (14 mẫu) và `0` (8 mẫu, lúc khởi tạo); IBI có status −1 (71/964 nhịp).
+- **E**: phiên 11 phút tốn 1.2 MB và 2 % pin.
+- **Chưa làm**: D (tháo đồng hồ, vẫy tay), F (force-stop giữa phiên), tiết kiệm pin.
+- ADB Wi-Fi rớt sau khoảng 8 phút màn hình tắt (`adb connect` lại được). Cử chỉ hạ cổ tay
+  tắt màn hình, có thể làm thao tác ADB bấm trượt.
