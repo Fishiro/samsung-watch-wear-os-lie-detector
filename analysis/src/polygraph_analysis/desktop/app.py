@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import math
+import os
 import re
 import statistics
 import sys
@@ -20,11 +21,12 @@ from typing import Any
 import pyqtgraph as pg
 from PySide6.QtCore import QByteArray, QObject, QRunnable, QSettings, QSize, Qt, QThreadPool, QTimer, QUrl, Signal
 from PySide6.QtGui import QDesktopServices, QFontDatabase, QIcon, QKeySequence, QPainter, QPixmap, QShortcut
-from PySide6.QtMultimedia import QSoundEffect
+from PySide6.QtMultimedia import QMediaDevices, QSoundEffect
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
+    QComboBox,
     QDialog,
     QFrame,
     QGridLayout,
@@ -397,11 +399,7 @@ class MainWindow(QMainWindow):
         s = QSettings("Polygraph", "Desktop")
         self.sound_on = str(s.value("sound_on", "true")) == "true"
         self.cues: dict[str, QSoundEffect] = {}
-        for kind in ("above", "within"):
-            fx = QSoundEffect(self)
-            fx.setSource(QUrl.fromLocalFile(str(ASSETS / "sounds" / f"cue_{kind}.wav")))
-            fx.setVolume(float(s.value("sound_vol", 0.4)))
-            self.cues[kind] = fx
+        self._make_cues(str(s.value("sound_device", "")), float(s.value("sound_vol", 0.8)))
         self._build()
         self.live_timer = QTimer(self, interval=1000, timeout=self.poll_live)
         self.ping_timer = QTimer(self, interval=5000, timeout=self.ping)
@@ -622,11 +620,7 @@ class MainWindow(QMainWindow):
         s = QSettings("Polygraph", "Desktop")
         self.sound_on = str(s.value("sound_on", "true")) == "true"
         self.cues: dict[str, QSoundEffect] = {}
-        for kind in ("above", "within"):
-            fx = QSoundEffect(self)
-            fx.setSource(QUrl.fromLocalFile(str(ASSETS / "sounds" / f"cue_{kind}.wav")))
-            fx.setVolume(float(s.value("sound_vol", 0.4)))
-            self.cues[kind] = fx
+        self._make_cues(str(s.value("sound_device", "")), float(s.value("sound_vol", 0.8)))
         self.btn_live.setVisible(not self.follow)
         self._apply_window()
 
@@ -950,11 +944,28 @@ class MainWindow(QMainWindow):
         self.log(f"{qid}: phản ứng {'VƯỢT' if above else 'trong'} ngưỡng baseline ({detail})")
         self.play_cue("above" if above else "within")
 
+    def _make_cues(self, device_id: str, volume: float) -> None:
+        """Tạo hiệu ứng âm báo trên loa đã chọn (rỗng = loa mặc định của Windows)."""
+        dev = next((d for d in QMediaDevices.audioOutputs() if bytes(d.id()).decode("utf-8", "replace") == device_id), None)
+        for fx in self.cues.values():
+            fx.deleteLater()
+        self.cues = {}
+        for kind in ("above", "within"):
+            fx = QSoundEffect(dev, self) if dev else QSoundEffect(self)
+            fx.setSource(QUrl.fromLocalFile(str(ASSETS / "sounds" / f"cue_{kind}.wav")))
+            fx.setVolume(volume)
+            self.cues[kind] = fx
+
     def play_cue(self, kind: str) -> None:
         """Phát âm báo 2 lần, cách nhau 0,6 giây."""
         if not self.sound_on:
             return
         fx = self.cues[kind]
+        if fx.status() != QSoundEffect.Status.Ready:
+            self.log(f"Không phát được âm báo ({fx.status().name}): kiểm tra loa và tệp âm thanh")
+            return
+        if fx.volume() < 0.05:
+            self.log("Âm báo đang để âm lượng 0: chỉnh trong Menu → Nghe thử âm báo")
         fx.play()
         QTimer.singleShot(1300 if kind == "above" else 850, fx.play)
 
@@ -996,6 +1007,16 @@ class MainWindow(QMainWindow):
             b.clicked.connect(lambda _=False, k=kind: self._preview(k))
             row.addWidget(b)
             lay.addLayout(row)
+        lay.addWidget(QLabel("Loa phát", objectName="dim"))
+        dev_box = QComboBox()
+        dev_box.addItem("Loa mặc định của Windows", "")
+        saved = str(QSettings("Polygraph", "Desktop").value("sound_device", ""))
+        for dv in QMediaDevices.audioOutputs():
+            did = bytes(dv.id()).decode("utf-8", "replace")
+            dev_box.addItem(dv.description(), did)
+            if did == saved:
+                dev_box.setCurrentIndex(dev_box.count() - 1)
+        lay.addWidget(dev_box)
         on = QCheckBox("Bật âm báo")
         on.setChecked(self.sound_on)
         lay.addWidget(on)
@@ -1013,8 +1034,13 @@ class MainWindow(QMainWindow):
             s = QSettings("Polygraph", "Desktop")
             s.setValue("sound_on", "true" if self.sound_on else "false")
             s.setValue("sound_vol", vol.value() / 100)
+        def change_device() -> None:
+            did = dev_box.currentData() or ""
+            QSettings("Polygraph", "Desktop").setValue("sound_device", did)
+            self._make_cues(did, vol.value() / 100)
         on.toggled.connect(lambda _: save())
         vol.valueChanged.connect(lambda _: save())
+        dev_box.currentIndexChanged.connect(lambda _: change_device())
         d.exec()
 
     def _preview(self, kind: str) -> None:
@@ -1022,6 +1048,21 @@ class MainWindow(QMainWindow):
         self.sound_on = True
         self.play_cue(kind)
         self.sound_on = was
+
+
+def _sound_test(w: MainWindow) -> None:
+    """Chẩn đoán âm thanh (cả bản EXE): phát thử rồi ghi trạng thái ra %TEMP%/polygraph-sound.log."""
+
+
+    fx = w.cues["above"]
+    w.play_cue("above")
+    lines = [
+        f"status={fx.status().name} volume={fx.volume():.2f} playing={fx.isPlaying()}",
+        f"default={QMediaDevices.defaultAudioOutput().description()!r}",
+        f"outputs={[d.description() for d in QMediaDevices.audioOutputs()]}",
+    ]
+    log = Path(os.environ.get("TEMP", ".")) / "polygraph-sound.log"
+    log.write_text(chr(10).join(lines), encoding="utf-8")
 
 
 def main() -> int:
@@ -1033,6 +1074,8 @@ def main() -> int:
     app.setStyleSheet(STYLE)
     w = MainWindow()
     w.show()
+    if os.environ.get("POLYGRAPH_SOUND_TEST") == "1":
+        QTimer.singleShot(1500, lambda: _sound_test(w))
     w.raise_()
     w.activateWindow()
     return app.exec()
