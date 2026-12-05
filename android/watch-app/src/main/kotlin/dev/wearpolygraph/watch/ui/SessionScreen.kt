@@ -16,16 +16,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.SwitchButton
-import androidx.wear.compose.material3.Text
+import dev.wearpolygraph.core.diagnostics.SensorStats
 import dev.wearpolygraph.core.model.EventType
 import dev.wearpolygraph.core.model.QuestionCategory
+import dev.wearpolygraph.core.model.SensorType
 import dev.wearpolygraph.core.session.SessionState
 import dev.wearpolygraph.watch.AppGraph
 import kotlinx.coroutines.delay
@@ -35,9 +36,21 @@ import java.util.Locale
 /** Nhóm câu hỏi người điều phối chọn trên đồng hồ (KNOWN_* chỉ dùng qua phone/kịch bản). */
 private val CATEGORIES = listOf(QuestionCategory.NEUTRAL, QuestionCategory.COMPARISON, QuestionCategory.RELEVANT)
 
+/** Các marker tạo nên chuỗi một câu hỏi; dùng để làm nổi bật bước kế tiếp. */
+private val FLOW_EVENTS = setOf(EventType.QUESTION_START, EventType.ANSWER_START, EventType.ANSWER_END)
+
+/** Tên nhóm câu hỏi ngắn để hiển thị; dữ liệu vẫn ghi mã gốc (NEUTRAL...). */
+private val QuestionCategory.label: String
+    get() = when (this) {
+        QuestionCategory.NEUTRAL -> "Trung tính"
+        QuestionCategory.COMPARISON -> "So sánh"
+        QuestionCategory.RELEVANT -> "Liên quan"
+        else -> name
+    }
+
 /**
- * Màn phiên đang ghi: baseline → hỏi đáp với các nút marker nhanh.
- * Không hiển thị bất kỳ "điểm nói dối" nào — chỉ trạng thái ghi và chất lượng tín hiệu.
+ * Màn phiên đang ghi: baseline → hỏi đáp, các marker là ô bento lớn.
+ * Không hiển thị bất kỳ "điểm nói dối" nào, chỉ trạng thái ghi và chất lượng tín hiệu.
  */
 @Composable
 fun SessionScreen(graph: AppGraph, onStop: () -> Unit, onFinished: () -> Unit) {
@@ -63,6 +76,10 @@ fun SessionScreen(graph: AppGraph, onStop: () -> Unit, onFinished: () -> Unit) {
     val qid = String.format(Locale.US, "Q%02d", qIndex)
     val category = CATEGORIES[catIndex]
     val baselineStart = events.firstOrNull { it.eventType == EventType.BASELINE_START }?.wallMs
+    val lastFlow = events.lastOrNull { it.eventType in FLOW_EVENTS && it.questionId == qid }?.eventType
+    val mark = { type: EventType, withCategory: Boolean ->
+        graph.recording.mark(type, qid, if (withCategory) category else null)
+    }
 
     KeepScreenOn(keepScreenOn && !state.isTerminal)
     LaunchedEffect(state) { if (state == SessionState.STOPPED) onFinished() }
@@ -70,40 +87,69 @@ fun SessionScreen(graph: AppGraph, onStop: () -> Unit, onFinished: () -> Unit) {
     val listState = rememberScalingLazyListState()
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState) {
-            item { ListHeader { Text("${s.metadata.participantCode} · ${formatDuration(now - s.metadata.startWallMs)}") } }
-            item { CenterText(state.name, small = true) }
+            item { ScreenTitle("${s.metadata.participantCode} · ${formatDuration(now - s.metadata.startWallMs)}", subtitle = state.label) }
 
             when (state) {
                 SessionState.BASELINE -> {
+                    item { CenterText("Im lặng 3–5 phút", small = true) }
                     item {
-                        CenterText("Baseline ${formatDuration(now - (baselineStart ?: now))} — ngồi yên, không nói (khuyến nghị 3–5 phút)", small = true)
+                        BentoTile(
+                            "Xong baseline", AppIcons.SkipNext, { graph.recording.endBaseline() },
+                            Modifier.fillMaxWidth(), style = TileStyle.Primary, wide = true,
+                            secondary = "Đã nghỉ ${formatDuration(now - (baselineStart ?: now))}",
+                        )
                     }
-                    item { WideButton("Kết thúc baseline", { graph.recording.endBaseline() }) }
                 }
                 SessionState.RUNNING -> {
                     item {
-                        WideButton(
-                            label = "$qid · ${category.name}",
-                            secondary = "Chạm để đổi nhóm câu hỏi",
-                            tonal = true,
-                            onClick = { catIndex = (catIndex + 1) % CATEGORIES.size },
+                        BentoTile(
+                            "$qid · ${category.label}", AppIcons.Swap, { catIndex = (catIndex + 1) % CATEGORIES.size },
+                            Modifier.fillMaxWidth(), style = TileStyle.Selected, wide = true,
+                            secondary = "Chạm đổi nhóm",
                         )
                     }
-                    item { WideButton("Bắt đầu câu hỏi", { graph.recording.mark(EventType.QUESTION_START, qid, category) }) }
-                    item { WideButton("Bắt đầu trả lời", { graph.recording.mark(EventType.ANSWER_START, qid, category) }) }
                     item {
-                        WideButton("Kết thúc trả lời", {
-                            graph.recording.mark(EventType.ANSWER_END, qid, category)
-                            qIndex++
-                        }, secondary = "Chuyển sang câu tiếp")
+                        BentoRow {
+                            BentoTile(
+                                "Hỏi", AppIcons.Help, { mark(EventType.QUESTION_START, true) }, Modifier.weight(1f),
+                                style = if (lastFlow == null || lastFlow == EventType.ANSWER_END) TileStyle.Primary else TileStyle.Neutral,
+                            )
+                            BentoTile(
+                                "Trả lời", AppIcons.Mic, { mark(EventType.ANSWER_START, true) }, Modifier.weight(1f),
+                                style = if (lastFlow == EventType.QUESTION_START) TileStyle.Primary else TileStyle.Neutral,
+                            )
+                        }
                     }
-                    item { WideButton("Cử động", { graph.recording.mark(EventType.MOVEMENT, qid) }, tonal = true) }
-                    item { WideButton("Ghi chú", { graph.recording.mark(EventType.NOTE, qid) }, tonal = true) }
-                    item { WideButton("Hỏi thêm", { graph.recording.mark(EventType.FOLLOW_UP, qid, category) }, tonal = true) }
-                    item { WideButton("Gián đoạn", { graph.recording.mark(EventType.DISTRACTION, qid) }, tonal = true) }
-                    item { WideButton("Chỉnh đồng hồ", { graph.recording.mark(EventType.SENSOR_ADJUSTMENT, qid) }, tonal = true) }
                     item {
-                        WideButton("Câu trước", { if (qIndex > 1) qIndex-- }, tonal = true, secondary = "Chỉ đổi số câu, không ghi event")
+                        BentoTile(
+                            "Xong câu", AppIcons.CheckCircle,
+                            {
+                                mark(EventType.ANSWER_END, true)
+                                qIndex++
+                            },
+                            Modifier.fillMaxWidth(), wide = true,
+                            style = if (lastFlow == EventType.ANSWER_START) TileStyle.Primary else TileStyle.Neutral,
+                            secondary = "Sang câu ${String.format(Locale.US, "Q%02d", qIndex + 1)}",
+                        )
+                    }
+                    item {
+                        BentoRow {
+                            BentoTile("Cử động", AppIcons.Run, { mark(EventType.MOVEMENT, false) }, Modifier.weight(1f))
+                            BentoTile("Ghi chú", AppIcons.Edit, { mark(EventType.NOTE, false) }, Modifier.weight(1f))
+                        }
+                    }
+                    item {
+                        BentoRow {
+                            BentoTile("Hỏi thêm", AppIcons.Reply, { mark(EventType.FOLLOW_UP, true) }, Modifier.weight(1f))
+                            BentoTile("Phân tâm", AppIcons.Warning, { mark(EventType.DISTRACTION, false) }, Modifier.weight(1f))
+                        }
+                    }
+                    item {
+                        BentoRow {
+                            BentoTile("Đeo lại", AppIcons.Watch, { mark(EventType.SENSOR_ADJUSTMENT, false) }, Modifier.weight(1f))
+                            // Chỉ đổi số câu, không ghi event.
+                            BentoTile("Câu trước", AppIcons.Undo, { if (qIndex > 1) qIndex-- }, Modifier.weight(1f), enabled = qIndex > 1)
+                        }
                     }
                 }
                 else -> Unit
@@ -112,20 +158,30 @@ fun SessionScreen(graph: AppGraph, onStop: () -> Unit, onFinished: () -> Unit) {
             events.lastOrNull()?.let { e ->
                 item { CenterText("Mới nhất: ${e.eventType.name} ${e.questionId ?: ""}", small = true) }
             }
-            item { ListHeader { Text("Cảm biến") } }
-            if (stats.isEmpty()) item { CenterText("Chưa có dữ liệu (SDK có thể gom lô khi tắt màn hình)", small = true) }
-            stats.values.sortedBy { it.type.ordinal }.forEach { st -> item { CenterText(st.summary(), small = true) } }
+            sensorItems(stats)
             error?.let { item { CenterText(it, color = MaterialTheme.colorScheme.error, small = true) } }
             item {
-                SwitchButton(
-                    checked = keepScreenOn,
-                    onCheckedChange = { keepScreenOn = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Giữ màn hình sáng") },
-                )
+                BentoRow {
+                    BentoTile(
+                        "Giữ sáng", AppIcons.Sun, { keepScreenOn = !keepScreenOn }, Modifier.weight(1f),
+                        style = if (keepScreenOn) TileStyle.Selected else TileStyle.Neutral,
+                    )
+                    BentoTile(
+                        "Dừng", AppIcons.Stop, onStop, Modifier.weight(1f), style = TileStyle.Danger,
+                        enabled = !state.isTerminal && state != SessionState.STOPPING,
+                    )
+                }
             }
-            if (!state.isTerminal && state != SessionState.STOPPING) item { DangerButton("Dừng phiên", onStop) }
         }
+    }
+}
+
+/** Tóm tắt chất lượng tín hiệu, mỗi cảm biến một dòng nhỏ. */
+private fun ScalingLazyListScope.sensorItems(stats: Map<SensorType, SensorStats>) {
+    if (stats.isEmpty()) {
+        item { CenterText("Chưa có dữ liệu (tắt màn hình thì SDK gom lô)", small = true) }
+    } else {
+        stats.values.sortedBy { it.type.ordinal }.forEach { st -> item { CenterText(st.summary(), small = true) } }
     }
 }
 
@@ -134,13 +190,14 @@ fun SessionScreen(graph: AppGraph, onStop: () -> Unit, onFinished: () -> Unit) {
 fun StopConfirmScreen(graph: AppGraph, onCancel: () -> Unit, onStopped: () -> Unit) {
     val scope = rememberCoroutineScope()
     var stopping by rememberSaveable { mutableStateOf(false) }
-    val listState = rememberScalingLazyListState()
-    ScreenScaffold(scrollState = listState) {
-        ScalingLazyColumn(state = listState) {
-            item { ListHeader { Text("Dừng phiên?") } }
-            item { CenterText("Dữ liệu được lưu lại; không thể tiếp tục phiên này.", small = true) }
-            item {
-                DangerButton(if (stopping) "Đang lưu..." else "Dừng và lưu") {
+    CenteredScreen {
+        ScreenTitle("Dừng phiên?")
+        CenterText("Dữ liệu được lưu, không thể tiếp tục phiên này.", small = true)
+        BentoRow(inset = 0.dp) {
+            BentoTile("Tiếp tục", AppIcons.Play, onCancel, Modifier.weight(1f), enabled = !stopping)
+            BentoTile(
+                if (stopping) "Đang lưu" else "Dừng", AppIcons.Stop,
+                {
                     if (!stopping) {
                         stopping = true
                         scope.launch {
@@ -148,13 +205,12 @@ fun StopConfirmScreen(graph: AppGraph, onCancel: () -> Unit, onStopped: () -> Un
                             onStopped()
                         }
                     }
-                }
-            }
-            item { WideButton("Tiếp tục ghi", onCancel, tonal = true) }
+                },
+                Modifier.weight(1f), style = TileStyle.Danger, enabled = !stopping,
+            )
         }
     }
 }
-
 @Composable
 private fun KeepScreenOn(enabled: Boolean) {
     val activity = LocalContext.current as? Activity ?: return

@@ -2,7 +2,6 @@ package dev.wearpolygraph.watch.ui
 
 import androidx.compose.runtime.Composable
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
@@ -20,7 +19,7 @@ object Routes {
 @Composable
 fun WatchNav(graph: AppGraph, missingPermissions: List<String>, onRequestPermissions: () -> Unit) {
     val nav = rememberSwipeDismissableNavController()
-    MaterialTheme {
+    AppTheme {
         AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = Routes.HOME) {
                 composable(Routes.HOME) {

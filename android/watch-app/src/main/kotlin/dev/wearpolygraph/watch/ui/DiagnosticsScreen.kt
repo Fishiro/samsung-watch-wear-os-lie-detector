@@ -1,17 +1,21 @@
 package dev.wearpolygraph.watch.ui
 
 import android.app.Activity
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
-import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
-import androidx.wear.compose.material3.Text
+import dev.wearpolygraph.core.diagnostics.SensorStats
+import dev.wearpolygraph.core.model.SensorType
 import dev.wearpolygraph.core.sensor.ConnectionState
 import dev.wearpolygraph.watch.AppGraph
 import dev.wearpolygraph.watch.BuildConfig
@@ -31,50 +35,82 @@ fun DiagnosticsScreen(graph: AppGraph) {
     // Dừng tracker khi rời màn hình để không tốn pin.
     DisposableEffect(Unit) { onDispose { graph.diagnostics.stop() } }
 
+    val conn = st.connection
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState) {
-            item { ListHeader { Text("Diagnostics") } }
-            item { CenterText("backend=${BuildConfig.SENSOR_BACKEND} ${BuildConfig.SAMSUNG_SDK_FILE}", small = true) }
-            item { CenterText(connectionText(st.connection), small = true) }
-            val conn = st.connection
-            if (conn is ConnectionState.Failed && conn.resolvable && activity != null) {
-                item {
-                    WideButton("Cài/cập nhật Health Sensor Service", {
-                        (graph.sensorSource as? ActivityResolvable)?.resolve(activity)
-                    })
-                }
+            item {
+                ScreenTitle(
+                    "Kiểm tra",
+                    subtitle = connectionShort(conn),
+                    subtitleColor = if (conn is ConnectionState.Failed) MaterialTheme.colorScheme.error else Color.Unspecified,
+                )
             }
-            if (conn is ConnectionState.Connected) {
-                item { CenterText("Hỗ trợ: " + conn.available.sortedBy { it.ordinal }.joinToString { it.label }, small = true) }
+            if (conn is ConnectionState.Failed) {
+                item { CenterText("${conn.code}: ${conn.message}", color = MaterialTheme.colorScheme.error, small = true) }
+                if (conn.resolvable && activity != null) {
+                    item {
+                        BentoTile(
+                            "Cài service", AppIcons.Build, { (graph.sensorSource as? ActivityResolvable)?.resolve(activity) },
+                            Modifier.fillMaxWidth(), wide = true, secondary = "Health Sensor Service",
+                        )
+                    }
+                }
             }
             item {
                 if (st.running) {
-                    WideButton("Dừng kiểm tra", { graph.diagnostics.stop() }, tonal = true)
+                    BentoTile(
+                        "Dừng kiểm tra", AppIcons.Stop, { graph.diagnostics.stop() },
+                        Modifier.fillMaxWidth(), wide = true,
+                        secondary = st.startedWallMs?.let { "Đã chạy ${formatDuration(System.currentTimeMillis() - it)}" },
+                    )
                 } else {
-                    WideButton("Chạy kiểm tra", { graph.diagnostics.start() }, secondary = "Bật mọi tracker được hỗ trợ")
+                    BentoTile(
+                        "Chạy kiểm tra", AppIcons.Play, { graph.diagnostics.start() },
+                        Modifier.fillMaxWidth(), style = TileStyle.Primary, wide = true,
+                        secondary = "Bật mọi cảm biến hỗ trợ",
+                    )
                 }
             }
-            st.stats.values.sortedBy { it.type.ordinal }.forEach { s ->
+            st.stats.values.sortedBy { it.type.ordinal }.chunked(2).forEach { pair ->
                 item {
-                    val delay = s.lastDelayMs?.let { " trễ ${it}ms" } ?: ""
-                    CenterText("${s.summary()}\nn=${s.totalSamples} cb=${s.callbacks}$delay ${s.lastQuality ?: ""}", small = true)
+                    BentoRow {
+                        pair.forEach { s -> SensorStatTile(s, Modifier.weight(1f)) }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
             if (st.errors.isNotEmpty()) {
-                item { ListHeader { Text("Lỗi") } }
-                st.errors.reversed().forEach { e -> item { CenterText(e, color = MaterialTheme.colorScheme.error, small = true) } }
+                item { CenterText("Thông báo") }
+                st.errors.reversed().forEach { e ->
+                    // PPG_SKIPPED_* là thông tin (đã chủ động bỏ PPG), không phải lỗi.
+                    val info = "SKIPPED" in e
+                    item { CenterText(e, color = if (info) Color.Unspecified else MaterialTheme.colorScheme.error, small = true) }
+                }
             }
-            st.logFile?.let { item { CenterText("Log: ${it.absolutePath}", small = true) } }
-            st.startedWallMs?.let {
-                item { CenterText(String.format(Locale.US, "Đã chạy %s", formatDuration(System.currentTimeMillis() - it)), small = true) }
+            if (conn is ConnectionState.Connected) {
+                item { CenterText("Service ${conn.serviceVersion ?: "?"} · hỗ trợ: " + conn.available.sortedBy { it.ordinal }.joinToString { it.label }, small = true) }
             }
+            item { CenterText("backend=${BuildConfig.SENSOR_BACKEND} ${BuildConfig.SAMSUNG_SDK_FILE}", small = true) }
+            st.logFile?.let { item { CenterText("Log: ${it.name}", small = true) } }
         }
     }
 }
 
-private fun connectionText(c: ConnectionState): String = when (c) {
+@Composable
+private fun SensorStatTile(s: SensorStats, modifier: Modifier) {
+    // Nhiệt độ da về theo lô khoảng 1 phút nên không đo được Hz; hiện giá trị mới nhất.
+    val value = when {
+        s.type == SensorType.SKIN_TEMPERATURE -> s.lastValues.firstOrNull()?.let { String.format(Locale.US, "%.1f°C", it) } ?: "--"
+        else -> s.measuredHz?.let { String.format(Locale.US, "%.1f Hz", it) } ?: "-- Hz"
+    }
+    val valid = s.validRatio?.let { "${(it * 100).toInt()}%" } ?: "--"
+    // Ô nhỏ chỉ đủ khoảng 7 ký tự; độ trễ lô có trong file log jsonl.
+    StatTile(s.type.shortLabel, value, valid, ok = s.validRatio?.let { it >= 0.8 }, modifier = modifier)
+}
+
+private fun connectionShort(c: ConnectionState): String = when (c) {
     ConnectionState.Disconnected -> "Chưa kết nối"
     ConnectionState.Connecting -> "Đang kết nối..."
-    is ConnectionState.Connected -> "Đã kết nối (service ${c.serviceVersion ?: "?"})"
-    is ConnectionState.Failed -> "Lỗi: ${c.code} — ${c.message}"
+    is ConnectionState.Connected -> "Đã kết nối"
+    is ConnectionState.Failed -> "Lỗi kết nối"
 }
