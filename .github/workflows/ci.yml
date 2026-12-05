@@ -18,10 +18,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@v4
+          cache: gradle
+      # Runner ubuntu-latest có sẵn Android SDK; chỉ cài thêm platform/build-tools 36.
+      # (Chỉ dùng action do GitHub sở hữu để không bị chặn bởi chính sách "allowed actions".)
+      - name: Cài Android platform 36
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
       - name: Build + unit test (backend fake)
         working-directory: android
         run: ./gradlew :core:test :watch-app:testDebugUnitTest :watch-app:assembleDebug :phone-app:assembleDebug -PsensorBackend=fake --console=plain
