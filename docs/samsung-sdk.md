@@ -21,10 +21,10 @@ dữ liệu thật.
    không cần đăng nhập, nhưng tài khoản developer là bắt buộc cho các bước partner về sau.
 3. Kéo xuống mục **SDK download** và bấm vào **Samsung Health Sensor SDK v1.4.x**
    (khoảng 70 KB). Đọc và đồng ý license nếu được hỏi.
-4. Giải nén file zip. Bên trong có:
-   - `Documents/`: Programming Guide và API Reference (HTML).
-   - `Library/` (hoặc `libs/`): **`samsung-health-sensor-api.aar`**, file cần lấy.
-   - `Sample apps/`: ứng dụng mẫu.
+4. Giải nén file zip (bản 1.4.1 có cấu trúc dưới đây):
+   - `1.4.1/libs/samsung-health-sensor-api-1.4.1.aar`: **file cần lấy**.
+   - `1.4.1/docs/`: link tới Programming Guide và API Reference online.
+   - `1.4.1/sample-codes/`: link tới các ứng dụng mẫu.
 5. (Tùy chọn, nên làm) Tải code mẫu của **EDA Code Lab**:
    <https://developer.samsung.com/codelab/health/electrodermal-activity.html>, nút
    *Download* ở phần "Set up your project". Mẫu này (`EDATracking`) giúp đối chiếu
@@ -32,9 +32,9 @@ dữ liệu thật.
 
 ## 2. Đưa file cho Claude (trong phiên cloud này)
 
-- Đính kèm **`samsung-health-sensor-api.aar`** vào tin nhắn chat. Nếu có zip Code Lab
+- Đính kèm file zip SDK, hoặc riêng file `.aar`, vào tin nhắn chat. Nếu có zip Code Lab
   thì đính kèm luôn.
-- Claude sẽ đặt file vào `android/watch-app/libs/samsung-health-sensor-api.aar`, bật
+- Claude sẽ đặt file vào `android/watch-app/libs/samsung-health-sensor-api-1.4.1.aar`, bật
   backend `samsung`, đối chiếu tên `ValueKey`/`HealthTrackerType` trong AAR với code,
   rồi build lại.
 - File chỉ nằm trong container của phiên và **không được push lên GitHub**.
@@ -88,23 +88,43 @@ Watch8 Classic chạy Wear OS 6 (Android 16, API 36). App target API 36.
 App khai báo đủ các quyền trên trong `AndroidManifest.xml` (quyền cũ dùng
 `maxSdkVersion` khi phù hợp) và xin quyền runtime theo `Build.VERSION.SDK_INT`.
 
-## 6. Những điểm API đã biết (cần xác nhận lại khi có AAR)
+## 6. API đã xác minh với AAR 1.4.1
 
-- Kết nối: `HealthTrackingService(ConnectionListener, Context).connectService()`.
-  Listener có `onConnectionSuccess()`, `onConnectionEnded()` và
-  `onConnectionFailed(HealthTrackerException)`. Lỗi có thể `hasResolution()` và
-  `resolve(activity)`.
-- Capability: `trackingCapability.supportHealthTrackerTypes`.
-- Tracker: `getHealthTracker(HealthTrackerType.X)`, rồi
-  `setEventListener(TrackerEventListener)`, `unsetEventListener()` và `flush()`.
-- `TrackerEventListener`: `onDataReceived(List<DataPoint>)`, `onError(TrackerError)`
-  và `onFlushCompleted()`.
-- `DataPoint.getValue(ValueKey.EdaSet.SKIN_CONDUCTANCE)`, `ValueKey.EdaSet.STATUS` và
-  `DataPoint.timestamp` (ms).
-- **Batching:** khi màn hình tắt, Health Platform gom dữ liệu theo lô (ví dụ HR khoảng
-  600 mẫu mỗi 10 phút). Gọi `flush()` để lấy ngay. Recorder gọi `flush()` khi dừng
-  phiên và định kỳ, đồng thời lưu **cả** timestamp của SDK lẫn thời điểm nhận callback.
-- **IBI:** toàn bộ IBI của một lô nằm trong data point đầu tiên. Các data point còn
-  lại có IBI = null.
-- Chưa xác minh (sẽ kiểm khi có AAR): tên `ValueKey` của HeartRateSet, PpgSet,
-  AccelerometerSet và SkinTemperatureSet, ý nghĩa mã `STATUS`, đơn vị EDA.
+Các chữ ký dưới đây được đối chiếu bằng `javap` trên AAR và với API reference online.
+`SamsungSensorSource.kt` dùng đúng các chữ ký này.
+
+- Kết nối: `HealthTrackingService(ConnectionListener, Context)`, `connectService()` và
+  `disconnectService()`. Listener có `onConnectionSuccess()`, `onConnectionEnded()` và
+  `onConnectionFailed(HealthTrackerException)`. Mã lỗi: `PACKAGE_NOT_INSTALLED = 0` và
+  `OLD_PLATFORM_VERSION = 1`. Có `hasResolution()` và `resolve(Activity)`; `resolve` cần quyền INTERNET.
+- Capability: `getTrackingCapability().getSupportHealthTrackerTypes()` và `getVersion()`.
+- Tracker: `getHealthTracker(HealthTrackerType)`. Riêng PPG dùng
+  `getHealthTracker(PPG_CONTINUOUS, Set<PpgType>)` với `GREEN, IR, RED`. Các phương thức:
+  `setEventListener`, `unsetEventListener` và `flush(): Boolean`.
+- `TrackerEventListener`: `onDataReceived(List<DataPoint>)`, `onFlushCompleted()` và
+  `onError(TrackerError)`. `TrackerError` gồm `PERMISSION_ERROR` và `SDK_POLICY_ERROR`.
+- `DataPoint.getValue(ValueKey<T>)` và `DataPoint.getTimestamp()` (epoch ms).
+- AAR khai báo sẵn `<queries>` cho `com.samsung.android.service.health` và Galaxy Store
+  (manifest merge tự thêm). `minSdk` của AAR là 26.
+
+| Tracker | ValueKey (kiểu) | Ý nghĩa STATUS → `quality_flag` |
+|---|---|---|
+| EDA | `EdaSet.SKIN_CONDUCTANCE` (Float, **µS**), `EdaSet.STATUS` | 0 bình thường → VALID; −5 tháo khỏi tay → NO_CONTACT; −10 tín hiệu kém → LOW_QUALITY |
+| HR | `HeartRateSet.HEART_RATE` (Int, bpm), `HEART_RATE_STATUS` | 1 → VALID; 0 đang khởi tạo → LOW_QUALITY; −2 cử động → MOTION; −3 tháo → NO_CONTACT; −8/−10 PPG yếu → LOW_QUALITY; −999 cảm biến ưu tiên khác chạy → INVALID |
+| IBI | `HeartRateSet.IBI_LIST`, `IBI_STATUS_LIST` (List<Int>, ms) | 0 → VALID; −1 → INVALID. Cả lô IBI nằm ở data point đầu tiên. |
+| PPG | `PpgSet.PPG_GREEN/IR/RED` (Int, ADC raw), `GREEN/IR/RED_STATUS` | 0 → VALID; −1 (cảm biến ưu tiên khác chạy) → INVALID |
+| Gia tốc | `AccelerometerSet.ACCELEROMETER_X/Y/Z` (Int, raw, không gồm trọng lực) | không có status → VALID |
+| Nhiệt độ da | `SkinTemperatureSet.OBJECT_TEMPERATURE`, `AMBIENT_TEMPERATURE` (Float, °C), `STATUS` | 0 → VALID; −1 → INVALID |
+
+Mã gốc luôn được lưu ở cột `raw_status`, nên có thể ánh xạ lại khi phân tích.
+
+**Batching:** khi màn hình tắt, Health Platform gom dữ liệu theo lô (ví dụ HR khoảng 600 mẫu
+mỗi 10 phút). Recorder gọi `flush()` mỗi 60 s và khi dừng phiên, đồng thời lưu cả
+timestamp SDK lẫn thời điểm nhận.
+
+**Cần kiểm chứng trên thiết bị** ([checklist](device-validation-checklist.md)): tần số thực
+tế, hành vi khi tắt màn hình, công thức đổi gia tốc raw sang m/s² (tài liệu Samsung có
+nhắc `9.81 / (16383.75 / 4.0) * value`, chưa xác nhận) và thời lượng pin.
+
+SDK 1.4.x yêu cầu Health Sensor Service ≥ 1.6.5. Service cũ hơn sẽ báo lỗi
+`OLD_PLATFORM_VERSION`; nút "Cài/cập nhật Health Sensor Service" trong Diagnostics sẽ mở Store.

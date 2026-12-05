@@ -87,7 +87,13 @@ class FakeSensorSource(
                 SensorType.SKIN_TEMPERATURE -> 0.1
                 else -> type.nominalHz ?: 1.0
             }
-            val n = (spanMs * hz / 1000.0).roundToInt().coerceAtLeast(if (hz >= 1.0) 1 else 0)
+            val n = if (hz >= 1.0) {
+                (spanMs * hz / 1000.0).roundToInt().coerceAtLeast(1)
+            } else {
+                // Tần số < 1 Hz: phát 1 mẫu mỗi khi qua đủ chu kỳ (ví dụ nhiệt độ da mỗi 10 s).
+                val periodTicks = (1000.0 / hz / spanMs).roundToInt().coerceAtLeast(1)
+                if (tickIndex % periodTicks == 0L) 1 else 0
+            }
             for (i in 0 until n) {
                 val offsetMs = ((n - 1 - i) * 1000.0 / hz).toLong()
                 val sensorTs = endWall - offsetMs

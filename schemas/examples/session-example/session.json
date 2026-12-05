@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0",
+  "session_id": "00000000-0000-0000-4183-5ef9bc91727f",
+  "participant_code": "EX01",
+  "protocol_version": "synthetic",
+  "consent": true,
+  "app_version": "synthetic",
+  "device": {
+    "model": "synthetic",
+    "manufacturer": "synthetic",
+    "os_version": "n/a",
+    "build_fingerprint": "synthetic",
+    "sdk_version": null,
+    "sensor_backend": "fake"
+  },
+  "start_time": "2026-01-01T00:00:00Z",
+  "start_wall_ms": 1767225600000,
+  "start_elapsed_ns": 5000000000,
+  "end_time": "2026-01-01T00:00:59Z",
+  "end_wall_ms": 1767225659000,
+  "end_elapsed_ns": 64000000000,
+  "sensors_requested": [
+    "EDA",
+    "HEART_RATE",
+    "IBI",
+    "PPG",
+    "ACCELEROMETER",
+    "SKIN_TEMPERATURE"
+  ],
+  "sensors_available": [
+    "EDA",
+    "HEART_RATE",
+    "IBI",
+    "PPG",
+    "ACCELEROMETER",
+    "SKIN_TEMPERATURE"
+  ],
+  "environment": {
+    "room_temperature_c": null,
+    "posture": "seated",
+    "notes": "DỮ LIỆU GIẢ"
+  },
+  "confounders": {
+    "caffeine": null,
+    "nicotine": null,
+    "recent_exercise": null,
+    "medication": null,
+    "poor_sleep": null,
+    "notes": ""
+  },
+  "end_reason": "USER_STOP"
+}
