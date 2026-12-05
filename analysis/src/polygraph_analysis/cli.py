@@ -49,6 +49,12 @@ def _cmd_synth(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_desktop(args: argparse.Namespace) -> int:
+    from polygraph_analysis.desktop.app import main as desktop_main
+
+    return desktop_main()
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="polygraph_analysis", description=__doc__)
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -73,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--baseline", type=float, default=120.0, help="Thời lượng baseline (s)")
     s.add_argument("--movement-at", type=float, default=None, help="Giả lập cử động mạnh tại giây này")
     s.set_defaults(func=_cmd_synth)
+
+    s = sub.add_parser("desktop", help="Mở app desktop điều khiển đồng hồ (cần pip install -e .[desktop])")
+    s.set_defaults(func=_cmd_desktop)
 
     args = p.parse_args(argv)
     return int(args.func(args))
