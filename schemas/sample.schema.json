@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/fishiro/watch8-lie-detector/schemas/sample.schema.json",
+  "$id": "https://github.com/fishiro/samsung-watch-wear-os-lie-detector/schemas/sample.schema.json",
   "title": "Một mẫu cảm biến",
   "description": "Một dòng của samples_<sensor>.csv, sau khi đọc thành object và thêm trường sensor_type (suy ra từ tên file). Ô rỗng trong CSV tương ứng null. Xem docs/data-dictionary.md.",
   "type": "object",

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/fishiro/watch8-lie-detector/schemas/session.schema.json",
+  "$id": "https://github.com/fishiro/samsung-watch-wear-os-lie-detector/schemas/session.schema.json",
   "title": "Metadata của một phiên ghi",
   "description": "Nội dung file session.json. Xem docs/data-dictionary.md.",
   "type": "object",

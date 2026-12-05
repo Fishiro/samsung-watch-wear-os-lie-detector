@@ -63,7 +63,16 @@ cd analysis
 .venv/bin/python -m polygraph_analysis report ../datasets/raw/sessions/<session_id>
 ```
 
-Script dùng `adb exec-out run-as`, nên chỉ chạy được với bản **debug**. Bản release sẽ
+Trên **Windows (PowerShell)**:
+
+```powershell
+.\tools\pull_sessions.ps1 -Device 192.168.1.136:44209   # địa chỉ lấy từ `adb devices`
+```
+
+Script lưu `datasets\raw\polygraph-data.tar` (toàn bộ phiên + log diagnostics) và
+`watch-log.txt` (logcat của app). Đây là 2 file cần gửi lại để phân tích.
+
+Cả hai script dùng `adb exec-out run-as`, nên chỉ chạy được với bản **debug**. Bản release sẽ
 đồng bộ qua phone-app (M2).
 
 ## 6. Môi trường cloud (Claude Code)

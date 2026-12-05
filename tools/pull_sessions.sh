@@ -15,9 +15,13 @@ adb devices -l | sed -n '2,$p'
 for sub in sessions diagnostics; do
   if adb shell run-as "$PKG" test -d "files/$sub"; then
     echo "Đang lấy files/$sub ..."
-    adb exec-out run-as "$PKG" tar -cf - -C files "$sub" | tar -xf - -C "$DEST"
+    adb exec-out run-as "$PKG" sh -c "cd files && tar -cf - $sub" | tar -xf - -C "$DEST"
   fi
 done
+
+# Log của app (lọc theo tag) để chẩn đoán lỗi kết nối/SDK
+adb logcat -d -v time -s SamsungSensorSource:* RecordingController:* AndroidRuntime:* > "$DEST/watch-log.txt" || true
+echo "Logcat: $DEST/watch-log.txt"
 
 echo "Xong. Dữ liệu ở: $DEST"
 echo "Phân tích: cd analysis && python -m polygraph_analysis report $DEST/sessions/<session_id>"
