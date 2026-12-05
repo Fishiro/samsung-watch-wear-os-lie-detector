@@ -17,6 +17,7 @@
     "participant_code": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$" },
     "protocol_version": { "type": "string" },
     "consent": { "const": true, "description": "Phiên chỉ được bắt đầu khi có đồng ý tự nguyện." },
+    "consent_terms_version": { "type": ["string", "null"], "description": "Phiên bản điều khoản người tham gia nhấn Đồng ý trên đồng hồ." },
     "app_version": { "type": "string" },
     "device": {
       "type": "object",

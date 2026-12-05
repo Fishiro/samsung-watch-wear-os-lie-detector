@@ -36,6 +36,7 @@ là một phiên mẫu hợp lệ dùng cho test cả Kotlin lẫn Python.
 | `participant_code` | string | Mã ẩn danh, ví dụ `P001`. **Không** ghi tên thật. |
 | `protocol_version` | string | Ví dụ `pilot-0.1` |
 | `consent` | boolean | Bắt buộc `true` mới được bắt đầu phiên |
+| `consent_terms_version` | string/null | Phiên bản điều khoản người tham gia nhấn Đồng ý trên đồng hồ (ví dụ `v1`) |
 | `app_version` | string | |
 | `device` | object | `model`, `manufacturer`, `os_version`, `build_fingerprint`, `sdk_version` (Health Sensor SDK/Service, `null` nếu không lấy được), `sensor_backend` (`samsung`/`fake`) |
 | `start_time` / `end_time` | string ISO-8601 | `end_time` là `null` cho tới khi dừng |
@@ -55,7 +56,7 @@ là một phiên mẫu hợp lệ dùng cho test cả Kotlin lẫn Python.
 | `session_id` | string | |
 | `event_type` | enum | `QUESTION_START`, `ANSWER_START`, `ANSWER_END`, `FOLLOW_UP`, `DISTRACTION`, `MOVEMENT`, `SENSOR_ADJUSTMENT`, `NOTE`, `BASELINE_START`, `BASELINE_END`, `SYSTEM` |
 | `timestamp_wall_ms`, `timestamp_elapsed_ns` | integer | |
-| `source` | enum | `WATCH`, `PHONE`, `SYSTEM` |
+| `source` | enum | `WATCH`, `PHONE`, `DESKTOP` (lệnh từ app desktop qua ADB), `SYSTEM` |
 | `question_id` | string \| null | Ví dụ `Q01` |
 | `question_category` | enum \| null | `NEUTRAL`, `COMPARISON`, `RELEVANT`, `KNOWN_TRUTH`, `KNOWN_FALSE` |
 | `answer_ground_truth` | boolean \| null | Chỉ dùng trong thí nghiệm có nhãn độc lập |

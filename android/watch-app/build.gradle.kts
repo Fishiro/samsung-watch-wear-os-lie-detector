@@ -90,6 +90,8 @@ dependencies {
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.compose.navigation)
+    implementation(libs.androidx.wear)
+    implementation(libs.androidx.wear.ongoing)
     debugImplementation(libs.compose.ui.tooling)
 
     testImplementation(libs.junit)

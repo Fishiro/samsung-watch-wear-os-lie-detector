@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.BatteryManager
 import android.util.Log
 import dev.wearpolygraph.core.model.EnvironmentInfo
+import dev.wearpolygraph.core.model.EventSource
 import dev.wearpolygraph.core.model.EventType
 import dev.wearpolygraph.core.model.QuestionCategory
 import dev.wearpolygraph.core.model.SensorType
@@ -19,6 +20,8 @@ import dev.wearpolygraph.core.time.Clock
 import dev.wearpolygraph.core.time.isoUtc
 import dev.wearpolygraph.watch.BuildConfig
 import dev.wearpolygraph.watch.data.DeviceInfoProvider
+import dev.wearpolygraph.watch.remote.LiveSnapshot
+import dev.wearpolygraph.watch.remote.LiveStatusWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -29,14 +32,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
 import java.util.UUID
 
-/** Tham số tạo phiên nhập trên đồng hồ. */
+/** Yêu cầu bắt đầu từ máy tính đang chờ đồng ý. */
+data class PendingConsent(val participantCode: String, val requestedWallMs: Long)
+
+/** Tham số tạo phiên. */
 data class NewSessionParams(
     val participantCode: String,
     val consent: Boolean,
     val sensors: Set<SensorType> = DEFAULT_SENSORS,
     val posture: String = "seated",
+    val termsVersion: String? = null,
 ) {
     companion object {
         val DEFAULT_SENSORS = setOf(
@@ -66,8 +74,58 @@ class RecordingController(
 
     private var jobs = listOf<Job>()
     private var requested: Set<SensorType> = emptySet()
+    private val liveWriter = LiveStatusWriter(File(context.filesDir, "live.json"))
 
     val isActive: Boolean get() = _session.value?.state?.value?.isTerminal == false
+
+    /** Yêu cầu bắt đầu từ máy tính đang chờ người tham gia nhấn Đồng ý trên đồng hồ. */
+    private val _pendingConsent = MutableStateFlow<PendingConsent?>(null)
+    val pendingConsent: StateFlow<PendingConsent?> = _pendingConsent
+
+    /** Lần cuối máy tính gửi ping (null = chưa từng): dùng để báo mất kết nối. */
+    private val _lastPingMs = MutableStateFlow<Long?>(null)
+    val lastPingMs: StateFlow<Long?> = _lastPingMs
+
+    /** Thời điểm phiên vừa kết thúc, để hiện màn "Đã lưu phiên" vài giây. */
+    private val _finishedAtMs = MutableStateFlow<Long?>(null)
+    val finishedAtMs: StateFlow<Long?> = _finishedAtMs
+
+    /** Trạng thái tạm thời cho live.json sau khi người tham gia từ chối. */
+    private var declinedAtMs: Long? = null
+
+    /**
+     * Máy tính yêu cầu bắt đầu: không ghi ngay, chỉ hiện màn đồng ý.
+     * Phiên chỉ bắt đầu khi người tham gia nhấn [acceptConsent].
+     */
+    fun requestConsent(participantCode: String): Result<Unit> = runCatching {
+        check(!isActive) { "Đang có phiên ghi khác" }
+        _lastError.value = null
+        _pendingConsent.value = PendingConsent(participantCode, clock.wallMs())
+        writeLive()
+    }
+
+    suspend fun acceptConsent(): Result<RecordingSession> {
+        val p = _pendingConsent.value ?: return Result.failure(IllegalStateException("Không có yêu cầu đồng ý"))
+        val r = start(NewSessionParams(participantCode = p.participantCode, consent = true, termsVersion = TERMS_VERSION))
+        _pendingConsent.value = null
+        writeLive()
+        return r
+    }
+
+    fun declineConsent() {
+        _pendingConsent.value = null
+        declinedAtMs = clock.wallMs()
+        writeLive()
+    }
+
+    fun cancelConsent() {
+        _pendingConsent.value = null
+        writeLive()
+    }
+
+    fun markPing() {
+        _lastPingMs.value = clock.wallMs()
+    }
 
     suspend fun start(params: NewSessionParams): Result<RecordingSession> = mutex.withLock {
         runCatching {
@@ -86,6 +144,7 @@ class RecordingController(
                 participantCode = params.participantCode,
                 protocolVersion = BuildConfig.PROTOCOL_VERSION,
                 consent = true,
+                consentTermsVersion = params.termsVersion,
                 appVersion = BuildConfig.VERSION_NAME,
                 device = DeviceInfoProvider.current(conn.serviceVersion),
                 startTime = isoUtc(wall),
@@ -110,13 +169,20 @@ class RecordingController(
             _lastError.value = it.message
             _session.value?.let { s -> if (!s.state.value.isTerminal) s.stop("START_FAILED") }
             RecordingService.stop(context)
+            writeLive()
         }
     }
 
     fun endBaseline() = runCatching { _session.value?.endBaseline() }.onFailure { _lastError.value = it.message }
 
-    fun mark(type: EventType, questionId: String? = null, category: QuestionCategory? = null, note: String = "") =
-        runCatching { _session.value?.mark(type, questionId, category, note) }
+    fun mark(
+        type: EventType,
+        questionId: String? = null,
+        category: QuestionCategory? = null,
+        note: String = "",
+        source: EventSource = EventSource.WATCH,
+    ) =
+        runCatching { _session.value?.mark(type, questionId, category, note, source = source) }
             .onFailure { _lastError.value = it.message }
             .getOrNull()
 
@@ -132,6 +198,51 @@ class RecordingController(
             source.stop()
         }
         RecordingService.stop(context)
+        _finishedAtMs.value = clock.wallMs()
+        writeLive()
+    }
+
+    /** Báo lỗi từ lệnh desktop (hiện trên đồng hồ và trong live.json). */
+    fun reportError(message: String) {
+        _lastError.value = message
+        writeLive()
+    }
+
+    /** Xóa một phiên đã lưu; không cho xóa phiên đang ghi. */
+    fun delete(sessionId: String): Result<Unit> = runCatching {
+        check(_session.value?.metadata?.sessionId != sessionId || !isActive) { "Không xóa được phiên đang ghi" }
+        check(repository.sessionDir(sessionId).isDirectory) { "Không tìm thấy phiên $sessionId" }
+        check(repository.delete(sessionId)) { "Xóa thất bại" }
+    }
+
+    /** Ghi trạng thái hiện tại ra live.json cho app desktop (gọi mỗi giây trong phiên, và khi ping). */
+    fun writeLive() {
+        val s = _session.value
+        runCatching {
+            liveWriter.write(
+                LiveSnapshot(
+                    wallMs = clock.wallMs(),
+                    state = liveState(s),
+                    sessionId = s?.metadata?.sessionId,
+                    participantCode = s?.metadata?.participantCode,
+                    startWallMs = s?.metadata?.startWallMs,
+                    batteryPct = batteryPercent(),
+                    lastEvent = s?.recentEvents?.value?.lastOrNull(),
+                    stats = s?.rateMeter?.snapshot()?.values.orEmpty(),
+                    error = _lastError.value,
+                ),
+            )
+        }.onFailure { Log.w(TAG, "Không ghi được live.json", it) }
+    }
+
+    private fun liveState(s: RecordingSession?): String {
+        val st = s?.state?.value
+        return when {
+            st != null && !st.isTerminal -> st.name
+            _pendingConsent.value != null -> "AWAITING_CONSENT"
+            declinedAtMs?.let { clock.wallMs() - it < DECLINED_VISIBLE_MS } == true -> "CONSENT_DECLINED"
+            else -> "IDLE"
+        }
     }
 
     private fun startTrackers(session: RecordingSession) {
@@ -146,6 +257,13 @@ class RecordingController(
     }
 
     private fun launchBackgroundJobs(session: RecordingSession): List<Job> = listOf(
+        // Trạng thái trực tiếp cho app desktop.
+        scope.launch {
+            while (isActive) {
+                writeLive()
+                delay(LIVE_STATUS_MS)
+            }
+        },
         // Ghi buffer xuống đĩa thường xuyên để mất ít dữ liệu nhất nếu app bị kill.
         scope.launch {
             while (isActive) {
@@ -195,6 +313,11 @@ class RecordingController(
         private const val SDK_FLUSH_MS = 60_000L
         private const val RECONNECT_DELAY_MS = 3_000L
         private const val FINAL_FLUSH_WAIT_MS = 1_500L
+        private const val LIVE_STATUS_MS = 1_000L
+        private const val DECLINED_VISIBLE_MS = 30_000L
+
+        /** Phiên bản điều khoản hiện trên đồng hồ và desktop (tăng khi đổi nội dung). */
+        const val TERMS_VERSION = "v1"
     }
 }
 

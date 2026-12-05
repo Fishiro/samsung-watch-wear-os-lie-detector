@@ -4,6 +4,7 @@ import android.app.Application
 import dev.wearpolygraph.core.storage.SessionRepository
 import dev.wearpolygraph.watch.data.AndroidClock
 import dev.wearpolygraph.watch.sensor.SensorSourceFactory
+import dev.wearpolygraph.watch.sensor.VoiceLevelMeter
 import dev.wearpolygraph.watch.service.DiagnosticsController
 import dev.wearpolygraph.watch.service.RecordingController
 import kotlinx.coroutines.CoroutineScope
@@ -34,5 +35,8 @@ class AppGraph(app: Application) {
     val diagnosticsDir = File(app.filesDir, "diagnostics").apply { mkdirs() }
 
     val recording = RecordingController(app, sensorSource, repository, scope, clock)
+
+    /** Độ lớn giọng nói cho dải sóng trang trí (không ghi âm). */
+    val voice = VoiceLevelMeter(scope)
     val diagnostics = DiagnosticsController(sensorSource, diagnosticsDir, scope, clock) { recording.isActive }
 }

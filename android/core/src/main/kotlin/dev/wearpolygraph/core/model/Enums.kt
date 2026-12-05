@@ -29,9 +29,9 @@ enum class EventType {
 @Serializable
 enum class QuestionCategory { NEUTRAL, COMPARISON, RELEVANT, KNOWN_TRUTH, KNOWN_FALSE }
 
-/** Nơi phát sinh event. */
+/** Nơi phát sinh event. DESKTOP = lệnh từ app desktop qua ADB (xem docs/desktop-control.md). */
 @Serializable
-enum class EventSource { WATCH, PHONE, SYSTEM }
+enum class EventSource { WATCH, PHONE, DESKTOP, SYSTEM }
 
 /** Backend cảm biến đang dùng: thật (Samsung SDK) hay dữ liệu giả. */
 @Serializable

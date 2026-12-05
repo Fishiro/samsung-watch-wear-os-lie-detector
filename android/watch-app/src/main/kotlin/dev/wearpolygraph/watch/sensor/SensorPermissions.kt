@@ -26,6 +26,15 @@ object SensorPermissions {
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }
 
+    /**
+     * Quyền xin cùng lúc ở lần cài đặt: thêm micro (không bắt buộc). Micro chỉ đo độ lớn âm thanh
+     * trong bộ nhớ để vẽ sóng trang trí, không ghi âm (docs/ethics-privacy.md).
+     */
+    fun requestable(): List<String> = required() + Manifest.permission.RECORD_AUDIO
+
+    fun hasMicrophone(context: Context): Boolean =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
     fun missing(context: Context): List<String> = required().filter {
         ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED
     }

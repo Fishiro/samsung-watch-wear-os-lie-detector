@@ -41,6 +41,8 @@ data class SessionMetadata(
     @SerialName("participant_code") val participantCode: String,
     @SerialName("protocol_version") val protocolVersion: String,
     val consent: Boolean,
+    /** Phiên bản điều khoản người tham gia đã xem và nhấn Đồng ý trên đồng hồ (ví dụ "v1"). */
+    @SerialName("consent_terms_version") val consentTermsVersion: String? = null,
     @SerialName("app_version") val appVersion: String,
     val device: DeviceInfo,
     @SerialName("start_time") val startTime: String,

@@ -21,7 +21,7 @@
     },
     "timestamp_wall_ms": { "type": "integer", "minimum": 0 },
     "timestamp_elapsed_ns": { "type": "integer", "minimum": 0 },
-    "source": { "enum": ["WATCH", "PHONE", "SYSTEM"] },
+    "source": { "enum": ["WATCH", "PHONE", "DESKTOP", "SYSTEM"] },
     "question_id": { "type": ["string", "null"] },
     "question_category": {
       "enum": ["NEUTRAL", "COMPARISON", "RELEVANT", "KNOWN_TRUTH", "KNOWN_FALSE", null]

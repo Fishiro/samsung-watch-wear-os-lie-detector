@@ -7,12 +7,17 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
+import androidx.wear.ongoing.OngoingActivity
+import androidx.wear.ongoing.Status
 import dev.wearpolygraph.watch.R
 
 /**
@@ -21,6 +26,7 @@ import dev.wearpolygraph.watch.R
  */
 class RecordingService : LifecycleService() {
     private var wakeLock: PowerManager.WakeLock? = null
+    private var wifiCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -42,6 +48,7 @@ class RecordingService : LifecycleService() {
                 acquire(MAX_SESSION_MS)
             }
         }
+        keepWifi()
         // Không tự khởi động lại: nếu hệ thống kill, phiên được đánh dấu gián đoạn ở lần mở app sau.
         return START_NOT_STICKY
     }
@@ -52,9 +59,23 @@ class RecordingService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        wifiCallback?.let { runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) } }
+        wifiCallback = null
         wakeLock?.takeIf { it.isHeld }?.release()
         wakeLock = null
         super.onDestroy()
+    }
+
+    /**
+     * Wear OS tắt Wi-Fi khi màn hình tắt để tiết kiệm pin, làm ADB (kênh điều khiển của app desktop)
+     * rớt giữa phiên. Yêu cầu mạng Wi-Fi trong lúc ghi để giữ kết nối; hủy khi dừng.
+     */
+    private fun keepWifi() {
+        if (wifiCallback != null) return
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val cb = object : ConnectivityManager.NetworkCallback() {}
+        val req = NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build()
+        runCatching { cm.requestNetwork(req, cb) }.onSuccess { wifiCallback = cb }
     }
 
     private fun stopSelfCleanly() {
@@ -70,14 +91,24 @@ class RecordingService : LifecycleService() {
         val contentIntent = launchIntent(this)?.let {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setContentTitle(getString(R.string.notif_recording, participant))
             .setContentText(getString(R.string.notif_text))
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_WORKOUT)
             .setContentIntent(contentIntent)
-            .build()
+        // Ongoing Activity: hệ thống coi đây là hoạt động đang chạy (icon trên mặt đồng hồ,
+        // chạm để quay lại app) thay vì một notification thường.
+        contentIntent?.let {
+            OngoingActivity.Builder(applicationContext, NOTIFICATION_ID, builder)
+                .setStaticIcon(R.drawable.ic_launcher_foreground)
+                .setTouchIntent(it)
+                .setStatus(Status.Builder().addTemplate(getString(R.string.notif_recording, participant)).build())
+                .build()
+                .apply(applicationContext)
+        }
+        return builder.build()
     }
 
     companion object {

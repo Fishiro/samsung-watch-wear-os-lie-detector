@@ -6,14 +6,14 @@ import androidx.wear.compose.material3.ColorScheme
 import androidx.wear.compose.material3.MaterialTheme
 
 /**
- * Bảng màu tối giản: nền đen, ô xám đậm, một màu nhấn xanh dịu.
+ * Bảng màu AMOLED: nền đen tuyệt đối (điểm ảnh tắt), ô rất tối, một màu nhấn xanh dịu.
  * Màu đỏ chỉ dùng cho hành động dừng/lỗi.
  */
 private val Accent = Color(0xFF9CC3F5)
 private val OnAccent = Color(0xFF0B1B2E)
-private val Tile = Color(0xFF1F1F1F)
-private val TileHigh = Color(0xFF2B2B2B)
-private val TextMain = Color(0xFFF1F1F1)
+private val Tile = Color(0xFF141416)
+private val TileHigh = Color(0xFF1E1E21)
+private val TextMain = Color(0xFFE8E8EA)
 private val TextDim = Color(0xFFA6A6A6)
 private val Danger = Color(0xFFF28B82)
 private val OnDanger = Color(0xFF3A0B07)
