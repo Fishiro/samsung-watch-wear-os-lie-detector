@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "polygraph-analysis"
-version = "0.1.0"
-description = "Phân tích ngoại tuyến dữ liệu phiên ghi từ Galaxy Watch8 (giai đoạn 1: thống kê, không AI)"
+version = "0.2.0"
+description = "Phân tích dữ liệu phiên và app desktop điều khiển Galaxy Watch8 (thống kê, không AI)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -27,7 +27,7 @@ polygraph-analysis = "polygraph_analysis.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"polygraph_analysis.desktop" = ["assets/*.png", "assets/*.ico", "assets/icons/*"]
+"polygraph_analysis.desktop" = ["assets/*.png", "assets/*.ico", "assets/icons/*", "assets/fonts/*", "assets/sounds/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -17,10 +17,11 @@ TERMS = [
 
 CREDITS = [
     ("SS Watch8 Lie Detector (dự án này)", "PolyForm Noncommercial 1.0.0 · © 2026 NguyenDuQui · cấm dùng thương mại, phải giữ ghi công"),
+    ("Be Vietnam Pro (font)", "SIL Open Font License 1.1 · The Be Vietnam Pro Project Authors"),
     ("Material Symbols Rounded (icon)", "Apache License 2.0 · Google"),
     ("PySide6 / Qt for Python", "LGPL v3"),
     ("pyqtgraph", "MIT"),
-    ("Âm báo", "Sẽ thêm: tệp giấy phép MIT, ghi nguồn trong CREDITS.md"),
+    ("Âm báo", "MIT · © 2026 Arach Tchoupani · github.com/arach/peal (xem CREDITS.md)"),
     ("Samsung Health Sensor SDK", "Giấy phép Samsung · không đi kèm mã nguồn"),
 ]
 
